@@ -1814,6 +1814,7 @@ b.innerHTML=i.type==="password"?_SVoff:_SVon;
 b.onclick=function(){const s=i.type==="password";i.type=s?"text":"password";b.innerHTML=s?_SVon:_SVoff;b.setAttribute("aria-label",s?"Sembunyikan sandi":"Tampilkan sandi")}})}
 new MutationObserver(fix).observe(document.body,{childList:true,subtree:true});fix()})();
 </script>
+ <script>try{Object.assign(ERR,{"auth/password-does-not-meet-requirements":"Sandi minimal 8 karakter dan harus memuat huruf kecil serta angka."})}catch(e){}</script>
 <!-- ===== TEMA V2 bagian 6: ungu muda cerah, warna serasi dengan menu bawah, login ungu-putih ===== -->
 <style id="tema6">
 :root{--teal:#194bca;--acc:#1744b8;--tagbg:#ebf0fd;--line:#dde5fb;--ink:#181e2d}
