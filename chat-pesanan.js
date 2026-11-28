@@ -1,8 +1,7 @@
-/* SERBA JASA - CHAT: PESANAN + FILTER PERCAKAPAN
+/* SERBA JASA - CHAT PESANAN + FILTER PERCAKAPAN
    Dimuat paling akhir di index.html, sebelum </body>. Hanya menimpa fungsi chat; fitur lain tidak disentuh.
-   - Dua jenis ruang chat: (1) sebelum memesan / negosiasi (ID jasa_pencari, tetap terbuka),
-     (2) chat pesanan (ID = ID pesanan): terbuka sejak pesanan dikirim, tertutup setelah pesanan selesai
-     DAN dana sudah dikirim admin ke penyedia, atau jika pesanan ditolak/dibatalkan.
+   - Chat hanya ada setelah pemesanan dikirim (ID chat = ID pesanan). Tidak ada chat sebelum memesan.
+   - Chat tertutup setelah pesanan selesai DAN dana sudah dikirim admin ke penyedia, atau jika pesanan ditolak/dibatalkan.
    - Pesan disaring: nomor HP/rekening, tautan, ajakan pindah ke luar aplikasi, makian/hinaan, kata seksual, ancaman.
    - Admin tetap bisa membaca dan menulis di semua chat (diatur di firestore.rules). */
 (function () {
@@ -121,18 +120,39 @@
     } catch (e) { toast(err(e)); }
   };
 
-  /* Tombol "Chat penyedia" di halaman jasa: jika sudah ada pesanan aktif untuk jasa ini, arahkan ke chat pesanan;
-     jika belum, pakai ruang negosiasi sebelum memesan (perilaku lama). */
-  var _bukaChat = window.bukaChat;
+  /* Tombol "Chat penyedia" di halaman jasa: hanya bisa jika sudah ada pesanan aktif untuk jasa ini
+     (diarahkan ke chat pesanan); jika belum, pengguna diminta memesan dulu. */
   window.bukaChat = function (id) {
     var uid = (typeof U !== "undefined" && U) ? U.uid : "";
     var o = ords().filter(function (x) { return String(x.jid) === String(id) && x.cus === uid && chatAktif(x); })
       .sort(function (a, b) { return Number(b.id) - Number(a.id); })[0];
     if (o) return window.bukaChatO(o.id);
-    return _bukaChat.apply(this, arguments);
+    toast("Chat dibuka setelah Anda mengirim pesanan. Ketuk Pesan sekarang untuk mulai.");
   };
 
-  /* Di dalam ruang chat: banner, penutupan chat pesanan, dan arahan dari ruang negosiasi ke chat pesanan */
+  var _dv = window.detailView;
+  if (typeof _dv === "function") {
+    window.detailView = function (j) {
+      var h = _dv(j);
+      if (typeof h === "string") {
+        h = h.replace(/<button[^>]*onclick="bukaChat\([^)]*\)"[^>]*>[\s\S]*?<\/button>/,
+          '<p class="mute sj-chatinfo" style="margin-top:8px">\uD83D\uDD12 Chat dengan penyedia dibuka setelah Anda mengirim pesanan.</p>');
+      }
+      return h;
+    };
+  }
+
+  var _cl = window.chatList;
+  if (typeof _cl === "function") {
+    window.chatList = function () {
+      var h = _cl();
+      return typeof h === "string"
+        ? h.replace(/Buka sebuah jasa lalu tekan Chat penyedia\./, "Chat muncul setelah Anda mengirim pesanan.")
+        : h;
+    };
+  }
+
+  /* Di dalam ruang chat: banner dan penutupan chat (pesanan selesai/dibatalkan, atau ruang lama) */
   var _render = window.render;
   window.render = function () {
     _render();
@@ -152,9 +172,7 @@
         var o = orderOf(S.room);
         if (o && !chatAktif(o)) tutup = alasanTutup(o);
       } else {
-        var r = roomOf(S.room);
-        if (r && ords().some(function (x) { return String(x.jid) === String(r.jid) && x.cus === r.cus && chatAktif(x); }))
-          tutup = "Pesanan sudah dikirim. Lanjutkan percakapan di chat pesanan (menu Pesanan, lalu tombol Chat).";
+        tutup = "Ruang chat lama (sebelum pemesanan) sudah ditutup. Chat dibuka lewat pesanan (menu Pesanan, lalu tombol Chat).";
       }
       if (tutup) {
         if (comp) comp.style.display = "none";
