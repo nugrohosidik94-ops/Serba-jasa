@@ -1708,6 +1708,85 @@ const _rL=render;window.render=function(){document.body.classList.toggle("sj-aut
 try{render()}catch(e){}
 })();
 </script>
+<script>
+window.sheetInfo=function(judul,isi){
+let o=document.getElementById("hpsov");if(o)o.remove();
+o=document.createElement("div");o.id="hpsov";
+o.innerHTML='<div class="sheet"><h2 style="margin:0 0 6px">'+judul+'</h2><p class="mute" style="margin:0;line-height:1.5">'+isi+'</p><button class="btn y" style="margin-top:14px" onclick="document.getElementById(\'hpsov\').remove();sheetSyarat()">Lihat syarat verifikasi</button><button class="btn o" style="margin-top:8px" onclick="document.getElementById(\'hpsov\').remove()">Mengerti</button></div>';
+o.onclick=function(e){if(e.target===o)o.remove()};
+document.body.appendChild(o)};
+const _namaN=s=>String(s||"").trim().toLowerCase().replace(/\s+/g," ");
+window.notifRek=function(a){sheetInfo("Nama rekening tidak sesuai KTP","Nama pemilik rekening harus sama dengan nama di KTP. Nama KTP: <b>"+esc(UD.nama)+"</b>. Nama rekening: <b>"+esc(a)+"</b>.")};
+function rekSama(){const p=String(UD&&UD.rek||"").split("|");return p.length>=3&&_namaN(p[2])===_namaN(UD.nama)}
+const _srek0=window.simpanRek;
+window.simpanRek=async function(){const a=($("#ra")||{}).value||"";if(a.trim()&&_namaN(a)!==_namaN(UD&&UD.nama)){notifRek(a.trim());return}return _srek0()};
+const _mc0=window.mintaCair;
+window.mintaCair=function(id){if(UD&&UD.rek&&!rekSama()){notifRek(String(UD.rek).split("|")[2]||"");return}return _mc0(id)};
+const _td0=window.tarikDompet;
+window.tarikDompet=function(){if(UD&&UD.rek&&!rekSama()){notifRek(String(UD.rek).split("|")[2]||"");return}return _td0()};
+
+window.masuk=async function(){
+const e1=$("#ae").value.trim(),em=e1.toLowerCase(),pw=$("#ap").value;
+if(!em||!pw){toast("Isi email dan sandi");return}
+const K="sj_gagal";let G={};try{G=JSON.parse(localStorage.getItem(K)||"{}")}catch(x){}
+const sv=function(){try{localStorage.setItem(K,JSON.stringify(G))}catch(x){}};
+const now=Date.now();let g=G[em]||{n:0,until:0,t:0};
+if(now-g.t>172800000)g={n:0,until:0,t:0};
+if(g.until>now){const m=Math.ceil((g.until-now)/60000);toast("Login dikunci sementara. Coba lagi dalam "+Math.floor(m/60)+" jam "+(m%60)+" menit");return}
+try{await auth.signInWithEmailAndPassword(e1,pw);delete G[em];sv()}
+catch(e){
+if(["auth/wrong-password","auth/invalid-credential","auth/invalid-login-credentials"].indexOf(e.code)>=0){
+g.n++;g.t=now;
+const jam=g.n>=7?24:g.n===5?6:g.n===3?3:0;
+if(jam){g.until=now+jam*3600000;G[em]=g;sv();toast("Sandi salah "+g.n+" kali. Login dikunci "+jam+" jam.")}
+else{G[em]=g;sv();const nx=[3,5,7].find(function(x){return x>g.n});toast("Sandi salah. Sisa "+(nx-g.n)+" percobaan sebelum login dikunci.")}
+}else toast(err(e))}};
+
+const _SVon='<svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M2 12s4-7 10-7 10 7 10 7-4 7-10 7S2 12 2 12z"/><circle cx="12" cy="12" r="3"/></svg>';
+const _SVoff='<svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M3 3l18 18"/><path d="M10.6 6.2A9.9 9.9 0 0 1 12 5c6 0 10 7 10 7a17 17 0 0 1-3.2 4"/><path d="M6.6 6.7C3.9 8.5 2 12 2 12s4 7 10 7a9.7 9.7 0 0 0 4.2-1"/><path d="M9.9 9.9a3 3 0 0 0 4.2 4.2"/></svg>';
+function mataPw(){document.querySelectorAll('input[type="password"]').forEach(function(i){
+if(i.dataset.mata)return;i.dataset.mata="1";
+const w=document.createElement("div");w.style.position="relative";
+i.parentNode.insertBefore(w,i);w.appendChild(i);i.style.paddingRight="48px";
+const b=document.createElement("button");b.type="button";b.setAttribute("aria-label","Tampilkan sandi");
+b.style.cssText="position:absolute;right:6px;top:calc(50% - 2px);transform:translateY(-50%);background:none;border:0;padding:8px;cursor:pointer;color:var(--mute);line-height:0;width:auto";
+b.innerHTML=_SVon;
+b.onclick=function(){const s=i.type==="password";i.type=s?"text":"password";b.innerHTML=s?_SVoff:_SVon;b.setAttribute("aria-label",s?"Sembunyikan sandi":"Tampilkan sandi")};
+w.appendChild(b)})}
+new MutationObserver(mataPw).observe(document.body,{childList:true,subtree:true});mataPw();
+</script>
+<script>
+let OCRS={st:"",txt:""},OCRP=null;
+function muatOcr(){return new Promise(function(ok,no){if(window.Tesseract)return ok();const s=document.createElement("script");s.src="https://cdn.jsdelivr.net/npm/tesseract.js@5.1.1/dist/tesseract.min.js";s.onload=ok;s.onerror=no;document.head.appendChild(s)})}
+function kecilOcr(f){return new Promise(function(ok,no){const r=new FileReader();r.onload=function(){const i=new Image();i.onload=function(){const s=Math.min(1,1500/Math.max(i.width,i.height)),c=document.createElement("canvas");c.width=i.width*s;c.height=i.height*s;c.getContext("2d").drawImage(i,0,0,c.width,c.height);ok(c.toDataURL("image/jpeg",.9))};i.onerror=no;i.src=r.result};r.onerror=no;r.readAsDataURL(f)})}
+const _nn=s=>String(s||"").toUpperCase().replace(/[^A-Z ]/g," ").replace(/\s+/g," ").trim();
+function _ed(a,b){const m=[];for(let i=0;i<=a.length;i++)m[i]=[i];for(let j=1;j<=b.length;j++)m[0][j]=j;for(let i=1;i<=a.length;i++)for(let j=1;j<=b.length;j++)m[i][j]=Math.min(m[i-1][j]+1,m[i][j-1]+1,m[i-1][j-1]+(a[i-1]===b[j-1]?0:1));return m[a.length][b.length]}
+const _kt=(a,b)=>a===b||(a.length>=4&&b.length>=4&&_ed(a,b)<=1);
+function namaKtp(t){const L=String(t||"").split(/\n/);for(let i=0;i<L.length;i++){const w=_nn(L[i]).split(" ");if(w.length>1&&_ed(w[0],"NAMA")<=1)return w.slice(1).join(" ")}return""}
+function namaCocok(akun,t){const a=_nn(akun).split(" ").filter(Boolean);if(!a.length)return{ok:true,baca:""};
+const nl=namaKtp(t);
+if(nl){const k=nl.split(" ").filter(Boolean);return{ok:a.length===k.length&&a.every(function(x,i){return _kt(x,k[i])}),baca:nl}}
+const all=_nn(t).split(" ");return{ok:a.every(function(x){return all.some(function(y){return _kt(x,y)})}),baca:""}}
+const _foto0=window.foto;
+window.foto=async function(k,el){
+await _foto0(k,el);
+if(k!=="ktp"||!el.files[0])return;
+OCRS={st:"proses",txt:""};toast("Memeriksa nama di KTP...");
+const f=el.files[0];
+OCRP=(async function(){try{await muatOcr();const d=await kecilOcr(f);const r=await Tesseract.recognize(d,"eng");OCRS={st:"selesai",txt:r.data.text||""}}catch(e){OCRS={st:"gagal",txt:""}}})()};
+async function cekNamaKtp(nama){
+if(OCRP)await OCRP;
+if(OCRS.st!=="selesai")return true;
+const c=namaCocok(nama,OCRS.txt);
+if(c.ok)return true;
+sheetInfo("Pendaftaran gagal: nama tidak sesuai KTP","Nama akun harus sama dengan nama di KTP. Nama akun: <b>"+esc(nama)+"</b>."+(c.baca?" Nama yang terbaca di KTP: <b>"+esc(c.baca)+"</b>.":" Nama di foto KTP tidak terbaca sama dengan nama akun.")+" Perbaiki nama akun agar sama persis dengan KTP, atau unggah ulang foto KTP yang lebih jelas (terang, tidak silau, semua sisi terlihat).");
+toast("Gagal: nama harus sesuai dengan KTP");
+return false}
+const _dft1=window.daftar;
+window.daftar=async function(){const n=($("#an")||{}).value;if(n&&n.trim()&&!(await cekNamaKtp(n.trim())))return;return _dft1()};
+const _lk1=window.lengkapiAkun;
+window.lengkapiAkun=async function(){const n=($("#gn")||{}).value;if(n&&n.trim()&&!(await cekNamaKtp(n.trim())))return;return _lk1()};
+</script>
 <!-- ===== TEMA V2 bagian 6: ungu muda cerah, warna serasi dengan menu bawah, login ungu-putih ===== -->
 <style id="tema6">
 :root{--teal:#194bca;--acc:#1744b8;--tagbg:#ebf0fd;--line:#dde5fb;--ink:#181e2d}
