@@ -1,11 +1,10 @@
 /* SERBA JASA - CHAT PER PESANAN (Langkah 2)
    Dimuat paling akhir di index.html, sebelum </body>. Hanya menimpa fungsi chat; fitur lain tidak disentuh.
    Aturan: ID chat = ID pesanan. Chat terbuka setelah pesanan dibayar (diterima + lunas),
-   dan ditutup 3 hari setelah pesanan selesai (sama dengan firestore.rules). */
+   dan langsung ditutup begitu pesanan selesai atau dibatalkan (sama dengan firestore.rules). */
 (function () {
   "use strict";
   var T = function (f) { try { return f(); } catch (e) { console.error(e); } };
-  var DAY3 = 259200000;
 
   function ords() {
     var a = (typeof OM !== "undefined" && OM) ? OM : [];
@@ -17,9 +16,7 @@
   }
   function chatAktif(o) {
     if (!o) return false;
-    var p = o.pay || "belum";
-    return (o.st === "diterima" && p === "lunas") ||
-           (o.st === "selesai" && Date.now() < (o.ts || 0) + DAY3);
+    return o.st === "diterima" && (o.pay || "belum") === "lunas";
   }
 
   /* 1. Daftar Chat: hanya chat pesanan (ID chat lama berformat jasa_uid mengandung "_") */
@@ -97,7 +94,7 @@
         if (!top.querySelector(".sj-tutup")) {
           var t = document.createElement("div");
           t.className = "nt sj-tutup";
-          t.textContent = "Chat ditutup karena pesanan sudah selesai lebih dari 3 hari.";
+          t.textContent = "Chat ditutup karena pesanan sudah selesai atau dibatalkan.";
           top.appendChild(t);
         }
       }
