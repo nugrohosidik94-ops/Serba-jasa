@@ -1787,6 +1787,14 @@ window.daftar=async function(){const n=($("#an")||{}).value;if(n&&n.trim()&&!(aw
 const _lk1=window.lengkapiAkun;
 window.lengkapiAkun=async function(){const n=($("#gn")||{}).value;if(n&&n.trim()&&!(await cekNamaKtp(n.trim())))return;return _lk1()};
 </script>
+<script>
+(function(){
+function fix(){document.querySelectorAll("input[data-mata]").forEach(function(i){
+const b=i.nextElementSibling;if(!b||b.tagName!=="BUTTON"||b.dataset.fix)return;b.dataset.fix="1";
+b.innerHTML=i.type==="password"?_SVoff:_SVon;
+b.onclick=function(){const s=i.type==="password";i.type=s?"text":"password";b.innerHTML=s?_SVon:_SVoff;b.setAttribute("aria-label",s?"Sembunyikan sandi":"Tampilkan sandi")}})}
+new MutationObserver(fix).observe(document.body,{childList:true,subtree:true});fix()})();
+</script>
 <!-- ===== TEMA V2 bagian 6: ungu muda cerah, warna serasi dengan menu bawah, login ungu-putih ===== -->
 <style id="tema6">
 :root{--teal:#194bca;--acc:#1744b8;--tagbg:#ebf0fd;--line:#dde5fb;--ink:#181e2d}
