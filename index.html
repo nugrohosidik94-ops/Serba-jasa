@@ -143,7 +143,7 @@ const auth=firebase.auth(),db=firebase.firestore();
 let U=null,UD=null,READY=false,AM="masuk",FOT={ktp:"",selfie:""},unsub=null,LOADED=0,PK=[],PP=[],SEL=null;
 NAV.a.push(["profil","👤","Profil"]);
 const _view=view,_render=render;
-const ERR={"auth/email-already-in-use":"Email sudah terdaftar","auth/invalid-credential":"Email atau sandi salah","auth/wrong-password":"Email atau sandi salah","auth/user-not-found":"Email atau sandi salah","auth/weak-password":"Sandi minimal 6 karakter","auth/invalid-email":"Format email salah","auth/network-request-failed":"Tidak ada koneksi internet","permission-denied":"Akses ditolak (periksa aturan Firestore)"};
+const ERR={"auth/email-already-in-use":"Email sudah terdaftar","auth/invalid-credential":"Email atau sandi salah","auth/wrong-password":"Email atau sandi salah","auth/user-not-found":"Email atau sandi salah","auth/weak-password":"Sandi minimal 6 karakter","auth/invalid-email":"Format email salah","auth/network-request-failed":"Tidak ada koneksi internet","permission-denied":"⛔ Pesan ditolak, tidak boleh dikirim lewat chat."};
 const err=e=>ERR[e.code]||e.code||e.message;
 const IMG=/^data:image\/jpeg;base64,[A-Za-z0-9+\/=]+$/;
 function kecil(file){return new Promise((ok,no)=>{const r=new FileReader();r.onload=()=>{const i=new Image();i.onload=()=>{const s=Math.min(1,800/Math.max(i.width,i.height)),c=document.createElement("canvas");c.width=i.width*s;c.height=i.height*s;c.getContext("2d").drawImage(i,0,0,c.width,c.height);ok(c.toDataURL("image/jpeg",.6))};i.onerror=no;i.src=r.result};r.onerror=no;r.readAsDataURL(file)})}
