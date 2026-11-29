@@ -530,8 +530,9 @@ async function rekening(env, req) {
   if (!bankOk(parts[0])) throw new HttpErr(400, "Penarikan hanya ke rekening bank. Pilih nama bank dari daftar (e-wallet tidak didukung).");
   const u = await bacaUser(env, uid);
   // Atas nama rekening wajib sama dengan nama akun (nama KTP), seperti aturan Firestore sebelumnya (admin dikecualikan saat menyimpan).
-  if (u.role !== "admin" && parts[2].trim().toLowerCase() !== String(u.nama || "").trim().toLowerCase())
-    throw new HttpErr(400, "Atas nama harus sama dengan nama KTP: " + u.nama);
+  const namaSah = u.namaKtp || u.nama; // namaKtp diisi admin saat menyetujui KTP
+  if (u.role !== "admin" && parts[2].trim().toLowerCase() !== String(namaSah || "").trim().toLowerCase())
+    throw new HttpErr(400, "Atas nama harus sama dengan nama KTP: " + namaSah);
   await periksaPin(env, uid, b.pin);
   // Penguncian 24 jam hanya jika rekening lama adalah rekening bank (migrasi dari e-wallet tidak dikunci).
   const ganti = !!u.rek && u.rek !== rek && bankOk(String(u.rek).split("|")[0]);
@@ -551,7 +552,7 @@ async function tarik(env, req) {
   if (!u.rek || u.rek.length < 5) throw new HttpErr(409, "Isi rekening penarikan dulu.");
   const pr = String(u.rek).split("|");
   if (!bankOk(pr[0])) throw new HttpErr(403, "Penarikan hanya ke rekening bank. Ganti rekening Anda ke rekening bank di bagian Rekening penarikan saldo.");
-  if (pr.length !== 3 || pr[2].trim().toLowerCase() !== String(u.nama || "").trim().toLowerCase())
+  if (pr.length !== 3 || pr[2].trim().toLowerCase() !== String(u.namaKtp || u.nama || "").trim().toLowerCase())
     throw new HttpErr(403, "Atas nama rekening harus sama dengan nama KTP. Perbaiki rekening Anda.");
   if (u.rt && Date.now() < u.rt + JEDA_REK) throw new HttpErr(403, "Rekening baru diganti. Penarikan bisa diajukan lagi sekitar " + Math.ceil((u.rt + JEDA_REK - Date.now()) / 3600000) + " jam lagi.");
   await periksaPin(env, uid, b.pin);

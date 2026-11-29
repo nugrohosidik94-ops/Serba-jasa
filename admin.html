@@ -170,7 +170,13 @@ else if(d.ktp!=="ditolak")h+=`<p class="mute">Anda bisa menjadi penyedia jasa se
 return h+`<button class="btn o" style="margin-top:16px" onclick="auth.signOut()">Keluar</button>`}
 async function muat(){try{const a=await db.collection("users").where("ktp","==","menunggu").get(),b=await db.collection("users").where("penyedia","==","menunggu").get();PK=a.docs.map(d=>({id:d.id,...d.data()}));PP=b.docs.map(d=>({id:d.id,...d.data()}))}catch(e){toast(err(e))}render()}
 async function lihat(id){try{const s=await db.doc("kyc/"+id).get(),d=s.data();if(!d||!IMG.test(d.ktp)||!IMG.test(d.selfie)){toast("Foto tidak valid");return}SEL={id,ktp:d.ktp,selfie:d.selfie};render()}catch(e){toast(err(e))}}
-async function setuju(id,t,ok){try{await db.doc("users/"+id).update(t==="k"?{ktp:ok?"disetujui":"ditolak"}:{penyedia:ok?"disetujui":"ditolak"});SEL=null;LOADED=0;toast(ok?"Disetujui":"Ditolak");render()}catch(e){toast(err(e))}}
+async function setuju(id,t,ok){try{let up;
+if(t==="k"&&ok){const cur=((typeof UAL!=="undefined"&&UAL.find(x=>x.id===id))||{}).nama||"";
+const nm=prompt("Ketik NAMA PERSIS seperti di foto KTP.\n\nNama akun akan disamakan dengan nama ini lalu dikunci. Nama ini juga satu-satunya nama yang boleh dipakai sebagai atas nama rekening penarikan.",cur);
+if(nm===null)return;const n=nm.trim().replace(/\s+/g," ");if(n.length<3||n.length>60){toast("Nama KTP harus 3 sampai 60 huruf");return}
+up={ktp:"disetujui",nama:n,namaKtp:n}}
+else up=t==="k"?{ktp:ok?"disetujui":"ditolak"}:{penyedia:ok?"disetujui":"ditolak"};
+await db.doc("users/"+id).update(up);SEL=null;LOADED=0;toast(ok?"Disetujui":"Ditolak");render()}catch(e){toast(err(e))}}
 function uRow(u,t){return `<div class="card"><div class="in"><b>${esc(u.nama)}</b><div class="mute">${esc(u.email)} · ${esc(u.hp)}</div>${t==="k"?`<button class="btn s o" style="margin-top:8px" onclick="lihat('${esc(u.id)}')">Lihat KTP dan selfie</button>`:""}${SEL&&SEL.id===u.id?`<img alt="KTP" src="${SEL.ktp}" style="width:100%;border-radius:10px;margin-top:8px"><img alt="Selfie" src="${SEL.selfie}" style="width:100%;border-radius:10px;margin-top:8px">`:""}<div class="row" style="margin-top:10px;justify-content:flex-start"><button class="btn s" onclick="setuju('${esc(u.id)}','${t}',1)">Setujui</button><button class="btn s o" onclick="setuju('${esc(u.id)}','${t}',0)">Tolak</button></div></div></div>`}
 function adminView(){if(!LOADED){LOADED=1;muat()}return `<h2>Verifikasi</h2><h3>KTP menunggu (${PK.length})</h3>${PK.map(u=>uRow(u,"k")).join("")||`<p class="mute">Tidak ada.</p>`}<h3>Pengajuan penyedia (${PP.length})</h3>${PP.map(u=>uRow(u,"p")).join("")||`<p class="mute">Tidak ada.</p>`}`}
 view=function(){if(!READY)return `<p class="mute">Memuat...</p>`;if(!U)return authView();
