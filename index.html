@@ -2392,5 +2392,16 @@ isiView=function(){
   <div class="mute">Pilih QRIS, Virtual Account, atau e-wallet di jendela pembayaran. Saldo bertambah otomatis begitu pembayaran berhasil, tanpa menunggu admin.</div>`;
 };
 </script>
+ <script>
+/* Nama dikunci setelah KTP disetujui */
+{const _pe=window.pgEdit;
+window.pgEdit=function(k){
+  if(k==="nama"&&UD&&UD.ktp==="disetujui"&&UD.role!=="admin"){
+    toastL("Nama dikunci karena sudah sesuai KTP. Untuk mengubahnya, hubungi admin di serbajasaa@gmail.com dengan bukti KTP baru.");
+    return;
+  }
+  return _pe(k);
+}}
+</script>
 
 </body></html>
