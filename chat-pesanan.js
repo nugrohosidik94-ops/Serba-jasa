@@ -197,3 +197,13 @@
   }
   try { render(); } catch (e) {}
 })();
+(function(){
+  document.addEventListener("input", function (e) {
+    var el = e.target;
+    if (!el || el.id !== "q" || typeof S === "undefined") return;
+    e.stopImmediatePropagation();
+    S.q = el.value;
+    var r = document.getElementById("res");
+    if (r && typeof window.list === "function") r.innerHTML = window.list(S.q, S.kat || "");
+  }, true);
+})();
