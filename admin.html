@@ -2071,5 +2071,36 @@ await db.doc("profil/"+U.uid).set({foto:d,nama:UD.nama,bio:pfx.bio||"",dom:pfx.d
   el.value="";
 };
 </script>
-
+<script src="https://www.gstatic.com/firebasejs/10.12.2/firebase-messaging-compat.js"></script>
+<script>
+/* Push notifikasi admin (layar terkunci / aplikasi tertutup) */
+(function(){
+var VAPID="BNzq57ovmTgIuLmBtPOclXcc22aNHQS6BvSU-NlO1_vaf2bENqL2KSf0nvvhPqLoJO209DGjXgwqxwRs7DBMQYw";
+window.aktifkanPush=async function(){
+  try{
+    if(!("Notification" in window)||!navigator.serviceWorker||!firebase.messaging.isSupported()){toast("Perangkat ini tidak mendukung push");return}
+    var p=await Notification.requestPermission();
+    if(p!=="granted"){toast("Izin notifikasi ditolak. Aktifkan di pengaturan situs.");return}
+    var reg=await navigator.serviceWorker.register("firebase-messaging-sw.js",{scope:"./fcm-scope/"});
+    await navigator.serviceWorker.ready;
+    var t=await firebase.messaging().getToken({vapidKey:VAPID,serviceWorkerRegistration:reg});
+    if(!t){toast("Gagal mengambil token");return}
+    await db.doc("fcm/"+U.uid).set({t:t,at:Date.now()});
+    try{localStorage.setItem("sj_push","1")}catch(e){}
+    toast("Push aktif ✓ Notifikasi akan muncul walau HP terkunci");render();
+  }catch(e){toast(e.code==="permission-denied"?"Aturan Firestore /fcm belum ditambahkan":(e.message||"Gagal"))}
+};
+var _r=render;
+render=function(){_r();try{
+  if(!(U&&UD&&UD.role==="admin"&&S.tab==="profil"&&S.set==="notif"))return;
+  var pg=document.querySelector(".pg");if(!pg||document.getElementById("pushcard"))return;
+  var on=false;try{on=localStorage.getItem("sj_push")==="1"&&Notification.permission==="granted"}catch(e){}
+  var d=document.createElement("div");d.id="pushcard";d.className="pg-card";
+  d.innerHTML='<div class="pg-row" onclick="aktifkanPush()"><div class="pg-t"><b>📲 Push saat HP terkunci</b><small>'+(on?"Aktif di perangkat ini ✓ (ketuk untuk memperbarui)":"Ketuk untuk mengaktifkan notifikasi di luar aplikasi")+'</small></div><i class="pg-ch">›</i></div>';
+  pg.insertBefore(d,pg.firstChild);
+}catch(e){}};
+render();
+})();
+</script>
+ 
 </body></html>
