@@ -668,6 +668,7 @@ async function kirimPushAdmin(env, title, body) {
       body: JSON.stringify({message: {
         token: d.data.t,
         notification: {title, body},
+        data: {url: link},
         webpush: {headers: {Urgency: "high", TTL: "86400"}, notification: {icon: "ikon-ungu-192.png", badge: "ikon-ungu-192.png", tag: "serbajasa-admin", renotify: true}, fcm_options: {link}},
       }}),
     });
