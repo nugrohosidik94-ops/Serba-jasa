@@ -16,6 +16,15 @@ async function sha512hex(text) {
   return [...new Uint8Array(d)].map((x) => x.toString(16).padStart(2, "0")).join("");
 }
 
+// PBKDF2-SHA256 (100.000 putaran = batas Workers). Mengembalikan hex.
+async function pbkdf2hex(text, saltB64) {
+  const salt = Uint8Array.from(atob(saltB64), (c) => c.charCodeAt(0));
+  const k = await crypto.subtle.importKey("raw", te.encode(text), "PBKDF2", false, ["deriveBits"]);
+  const bits = await crypto.subtle.deriveBits({name: "PBKDF2", hash: "SHA-256", salt, iterations: 100000}, k, 256);
+  return [...new Uint8Array(bits)].map((x) => x.toString(16).padStart(2, "0")).join("");
+}
+const newSalt = () => btoa(String.fromCharCode(...crypto.getRandomValues(new Uint8Array(16))));
+
 // ---------- Token akses Google dari service account ----------
 let tokenCache = {tok: "", exp: 0};
 
@@ -52,6 +61,7 @@ function enc(v) {
   if (typeof v === "boolean") return {booleanValue: v};
   if (typeof v === "number") return Number.isInteger(v) ? {integerValue: String(v)} : {doubleValue: v};
   if (typeof v === "string") return {stringValue: v};
+  if (v instanceof Date) return {timestampValue: v.toISOString()};
   if (Array.isArray(v)) return {arrayValue: {values: v.map(enc)}};
   return {mapValue: {fields: encFields(v)}};
 }
@@ -136,6 +146,7 @@ async function runTx(env, fn) {
       },
       update: (path, data, del = []) => writes.push(writeUpdate(env, path, data, del, true)),
       set: (path, data) => writes.push(writeSet(env, path, data)),
+      delete: (path) => writes.push({delete: `${root(env)}/${path}`}),
     };
     try {
       await fn(t);
@@ -422,6 +433,132 @@ async function refund(env, req) {
 }
 
 
+// ---------- PIN penarikan ----------
+// PIN 6 angka buatan penyedia sendiri (BUKAN PIN ATM). Disimpan sebagai hash PBKDF2 + salt di /pin/{uid},
+// yang tidak bisa dibaca atau ditulis dari aplikasi (hanya Worker). Salah 5 kali = terkunci 30 menit.
+const PIN_MAX = 5, PIN_KUNCI = 30 * 60000, JEDA_REK = 24 * 3600000;
+const authUid = async (env, req) => { const m = /^Bearer (.+)$/.exec(req.headers.get("Authorization") || ""); return verifyIdToken(env, m && m[1]); };
+function cekFormatPin(pin) {
+  if (!/^\d{6}$/.test(String(pin || ""))) throw new HttpErr(400, "PIN harus 6 angka.");
+  const d = String(pin);
+  if (/^(\d)\1{5}$/.test(d) || "0123456789".includes(d) || "9876543210".includes(d)) throw new HttpErr(400, "PIN terlalu mudah ditebak. Pilih angka yang lebih acak.");
+}
+async function bacaUser(env, uid) {
+  const u = ((await getDoc(env, "users/" + uid)) || {}).data;
+  if (!u) throw new HttpErr(404, "Akun tidak ditemukan.");
+  if (u.blok) throw new HttpErr(403, "Akun diblokir.");
+  return u;
+}
+async function pinStatus(env, req) {
+  const uid = await authUid(env, req);
+  const d = await getDoc(env, "pin/" + uid);
+  return {ada: !!d, kunciSampai: d && d.data.k > Date.now() ? d.data.k : 0};
+}
+async function pinAtur(env, req) {
+  const uid = await authUid(env, req);
+  const b = await req.json().catch(() => ({}));
+  cekFormatPin(b.pin);
+  await bacaUser(env, uid);
+  const salt = newSalt(), h = await pbkdf2hex(String(b.pin), salt);
+  let sudah = false;
+  await runTx(env, async (t) => {
+    if (await t.get("pin/" + uid)) { sudah = true; return; }
+    t.set("pin/" + uid, {h, s: salt, g: 0, k: 0, at: Date.now()});
+  });
+  if (sudah) throw new HttpErr(409, "PIN sudah dibuat. Gunakan Ubah PIN.");
+  return {ok: true};
+}
+// Periksa PIN dan catat kegagalan. Percobaan salah tetap tersimpan walau permintaan akhirnya ditolak.
+async function periksaPin(env, uid, pin) {
+  if (!/^\d{6}$/.test(String(pin || ""))) throw new HttpErr(400, "Masukkan PIN 6 angka.");
+  let hasil = "ok", sisa = 0, kunci = 0;
+  await runTx(env, async (t) => {
+    hasil = "ok"; sisa = 0; kunci = 0;
+    const d = await t.get("pin/" + uid);
+    if (!d) { hasil = "belum"; return; }
+    const now = Date.now();
+    if (d.data.k > now) { hasil = "kunci"; kunci = d.data.k; return; }
+    const h = await pbkdf2hex(String(pin), d.data.s);
+    if (h === d.data.h) { if (d.data.g > 0 || d.data.k) t.update("pin/" + uid, {g: 0, k: 0}); return; }
+    const g = (d.data.g || 0) + 1;
+    if (g >= PIN_MAX) { hasil = "kunci"; kunci = now + PIN_KUNCI; t.update("pin/" + uid, {g: 0, k: kunci}); }
+    else { hasil = "salah"; sisa = PIN_MAX - g; t.update("pin/" + uid, {g}); }
+  });
+  if (hasil === "belum") throw new HttpErr(409, "Buat PIN penarikan dulu.");
+  if (hasil === "kunci") throw new HttpErr(429, "PIN terkunci. Coba lagi dalam " + Math.max(1, Math.ceil((kunci - Date.now()) / 60000)) + " menit.");
+  if (hasil === "salah") throw new HttpErr(403, "PIN salah. Sisa percobaan: " + sisa + ".");
+}
+async function pinUbah(env, req) {
+  const uid = await authUid(env, req);
+  const b = await req.json().catch(() => ({}));
+  cekFormatPin(b.baru);
+  if (String(b.baru) === String(b.lama)) throw new HttpErr(400, "PIN baru harus berbeda dari PIN lama.");
+  await bacaUser(env, uid);
+  await periksaPin(env, uid, b.lama);
+  const salt = newSalt(), h = await pbkdf2hex(String(b.baru), salt);
+  await updateDoc(env, "pin/" + uid, {h, s: salt, g: 0, k: 0, at: Date.now()});
+  return {ok: true};
+}
+// Admin: hapus PIN pengguna yang lupa (pengguna lalu membuat PIN baru).
+async function pinReset(env, req) {
+  const uid = await authUid(env, req);
+  const a = ((await getDoc(env, "users/" + uid)) || {}).data;
+  if (!a || a.role !== "admin") throw new HttpErr(403, "Khusus admin.");
+  const b = await req.json().catch(() => ({}));
+  const target = String(b.uid || "");
+  if (!/^[A-Za-z0-9_-]{1,128}$/.test(target)) throw new HttpErr(400, "ID pengguna tidak valid.");
+  await runTx(env, async (t) => { if (await t.get("pin/" + target)) t.delete("pin/" + target); });
+  await setDoc(env, "pinlog/" + Date.now(), {admin: uid, target, at: Date.now()});
+  return {ok: true};
+}
+
+// ---------- POST /rekening: simpan atau ganti rekening penarikan (wajib PIN) ----------
+async function rekening(env, req) {
+  const uid = await authUid(env, req);
+  const b = await req.json().catch(() => ({}));
+  const rek = String(b.rek || "").trim(), parts = rek.split("|");
+  if (rek.length < 5 || rek.length > 150 || parts.length !== 3 || parts.some((x) => !x.trim()) || parts[1].trim().length < 5)
+    throw new HttpErr(400, "Lengkapi bank, nomor, dan atas nama.");
+  const u = await bacaUser(env, uid);
+  // Atas nama rekening wajib sama dengan nama akun (nama KTP), seperti aturan Firestore sebelumnya (admin dikecualikan saat menyimpan).
+  if (u.role !== "admin" && parts[2].trim().toLowerCase() !== String(u.nama || "").trim().toLowerCase())
+    throw new HttpErr(400, "Atas nama harus sama dengan nama KTP: " + u.nama);
+  await periksaPin(env, uid, b.pin);
+  const ganti = !!u.rek && u.rek !== rek;
+  // Rekening lama sudah ada lalu diganti: tarik saldo dikunci 24 jam (rt), sama seperti aturan sebelumnya.
+  await updateDoc(env, "users/" + uid, {rek, ...(u.rek ? (ganti ? {rt: new Date()} : {}) : {})});
+  return {ok: true};
+}
+
+// ---------- POST /tarik: ajukan penarikan dompet ke rekening (wajib PIN). Admin tetap mengirim manual. ----------
+async function tarik(env, req) {
+  const uid = await authUid(env, req);
+  const b = await req.json().catch(() => ({}));
+  const v = Number(b.jumlah);
+  if (!Number.isInteger(v) || v < 10000) throw new HttpErr(400, "Minimal penarikan Rp10.000.");
+  const u = await bacaUser(env, uid);
+  if (u.ktp !== "disetujui") throw new HttpErr(403, "Verifikasi identitas belum disetujui.");
+  if (!u.rek || u.rek.length < 5) throw new HttpErr(409, "Isi rekening penarikan dulu.");
+  const pr = String(u.rek).split("|");
+  if (pr.length !== 3 || pr[2].trim().toLowerCase() !== String(u.nama || "").trim().toLowerCase())
+    throw new HttpErr(403, "Atas nama rekening harus sama dengan nama KTP. Perbaiki rekening Anda.");
+  if (u.rt && Date.now() < u.rt + JEDA_REK) throw new HttpErr(403, "Rekening baru diganti. Penarikan bisa diajukan lagi sekitar " + Math.ceil((u.rt + JEDA_REK - Date.now()) / 3600000) + " jam lagi.");
+  await periksaPin(env, uid, b.pin);
+  const tid = String(Date.now()) + Math.floor(Math.random() * 1000), mid = "t_" + tid, now = Date.now();
+  let kurang = false;
+  await runTx(env, async (t) => {
+    kurang = false;
+    const rf = "dompet/" + uid, s = await t.get(rf);
+    const cur = s ? s.data.s : 0;
+    if (cur < v) { kurang = true; return; }
+    t.set("tarikp/" + tid, {uid, nama: String(u.nama || ""), jumlah: v, tujuan: u.rek, st: "menunggu", at: now});
+    t.set("mutasi/" + mid, {uid, j: "tarik", d: -v, k: "Penarikan ke rekening", ref: tid, at: now});
+    t.update(rf, {s: cur - v, lm: mid, at: now});
+  });
+  if (kurang) throw new HttpErr(409, "Saldo dompet tidak cukup.");
+  return {ok: true, id: tid};
+}
+
 export default {
   async fetch(req, env) {
     const url = new URL(req.url), cors = corsHeaders(env, req);
@@ -430,6 +567,12 @@ export default {
       if (req.method === "POST" && url.pathname === "/buat-transaksi") return reply(await buat(env, req), 200, cors);
       if (req.method === "POST" && url.pathname === "/webhook") return await webhook(env, req);
             if (req.method === "POST" && url.pathname === "/refund") return reply(await refund(env, req), 200, cors);
+      if (req.method === "POST" && url.pathname === "/pin/status") return reply(await pinStatus(env, req), 200, cors);
+      if (req.method === "POST" && url.pathname === "/pin/atur") return reply(await pinAtur(env, req), 200, cors);
+      if (req.method === "POST" && url.pathname === "/pin/ubah") return reply(await pinUbah(env, req), 200, cors);
+      if (req.method === "POST" && url.pathname === "/pin/reset") return reply(await pinReset(env, req), 200, cors);
+      if (req.method === "POST" && url.pathname === "/rekening") return reply(await rekening(env, req), 200, cors);
+      if (req.method === "POST" && url.pathname === "/tarik") return reply(await tarik(env, req), 200, cors);
       if (req.method === "GET" && url.pathname === "/") return reply("Serba Jasa pay: aktif", 200);
       return reply({error: "Tidak ditemukan"}, 404, cors);
     } catch (e) {
