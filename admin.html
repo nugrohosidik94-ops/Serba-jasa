@@ -2040,5 +2040,29 @@ window.resetPin=async function(uid){if(!confirm("Hapus PIN penarikan pengguna in
 try{await panggilGw("/pin/reset",{uid});toast("PIN pengguna direset ✓")}catch(e){pinErr(e)}};
 {const _rfP=rekForm;rekForm=function(){return `${UD&&UD.rek&&!bankOkC(String(UD.rek).split("|")[0])?`<div class="nt" style="margin:8px 0">⚠️ Rekening Anda saat ini bukan rekening bank. Penarikan saldo hanya ke rekening bank. Ganti di bawah ke rekening bank atas nama Anda.</div>`:""}`+_rfP()+`<h3>PIN penarikan</h3><div class="card"><div class="in"><div class="mute">PIN 6 angka buatan Anda sendiri (bukan PIN ATM) dipakai setiap tarik saldo dan ganti rekening. Salah 5 kali, terkunci 30 menit. Lupa PIN? Hubungi admin.</div><button class="btn s o" style="margin-top:10px" onclick="ubahPin()">Buat atau ubah PIN</button></div></div>`}}
 </script>
+ <style>
+/* header Pengaturan menempel di atas saat digulir */
+body.pgx main{overflow:visible}
+.pg-bar{position:sticky;top:0;z-index:91}
+body.pgx.adm::before{background:#1456d6}
+</style>
+<script>
+/* foto profil: boleh pilih foto yang sama lagi + pesan galat yang jelas */
+window.pgFoto=async function(el){
+  var f=el.files&&el.files[0]; if(!f) return;
+  try{
+    var d=await avatarDari(f);
+    await db.doc("profil/"+U.uid).set({foto:d,nama:UD.nama,at:Date.now()},{merge:true});
+    PF[U.uid]=Object.assign({},PF[U.uid]||{},{foto:d});
+    delete PUB[U.uid];
+    toast("Foto profil diperbarui ✓"); render();
+  }catch(e){
+    toast(e.code==="permission-denied"
+      ? "Foto ditolak server. Perbarui aturan Firestore untuk koleksi profil."
+      : err(e));
+  }
+  el.value="";
+};
+</script>
 
 </body></html>
