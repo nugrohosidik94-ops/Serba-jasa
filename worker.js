@@ -637,6 +637,75 @@ async function isiLunas(env, orderId, g) {
   });
 }
 
+
+// ---------- Push notifikasi ke HP admin (FCM), termasuk saat layar terkunci ----------
+let fcmCache = {tok: "", exp: 0};
+async function fcmAccessToken(env) {
+  if (fcmCache.tok && Date.now() < fcmCache.exp - 60000) return fcmCache.tok;
+  const sa = JSON.parse(env.FIREBASE_SERVICE_ACCOUNT);
+  const jwt = await signJwt(sa, "https://www.googleapis.com/auth/firebase.messaging");
+  const r = await fetch("https://oauth2.googleapis.com/token", {
+    method: "POST",
+    headers: {"Content-Type": "application/x-www-form-urlencoded"},
+    body: "grant_type=" + encodeURIComponent("urn:ietf:params:oauth:grant-type:jwt-bearer") + "&assertion=" + jwt,
+  });
+  const j = await r.json();
+  if (!r.ok || !j.access_token) throw new Error("Gagal token FCM: " + (j.error_description || r.status));
+  fcmCache = {tok: j.access_token, exp: Date.now() + (j.expires_in || 3600) * 1000};
+  return fcmCache.tok;
+}
+
+async function kirimPushAdmin(env, title, body) {
+  const admins = await query(env, "users", [["role", "EQUAL", "admin"]]);
+  const tok = await fcmAccessToken(env);
+  const link = (env.ADMIN_URL || env.SITE_URL || "/") ;
+  for (const a of admins) {
+    const d = await getDoc(env, "fcm/" + a.id);
+    if (!d || !d.data.t) continue;
+    const r = await fetch(`https://fcm.googleapis.com/v1/projects/${env.FIREBASE_PROJECT}/messages:send`, {
+      method: "POST",
+      headers: {Authorization: "Bearer " + tok, "Content-Type": "application/json"},
+      body: JSON.stringify({message: {
+        token: d.data.t,
+        notification: {title, body},
+        webpush: {headers: {Urgency: "high", TTL: "86400"}, notification: {icon: "ikon-ungu-192.png", badge: "ikon-ungu-192.png", tag: "serbajasa-admin", renotify: true}, fcm_options: {link}},
+      }}),
+    });
+    if (!r.ok) {
+      const t = await r.text();
+      console.error("FCM", r.status, t.slice(0, 200));
+      if (r.status === 404 || /UNREGISTERED|INVALID_ARGUMENT/.test(t)) {
+        try { await runTx(env, async (x) => { if (await x.get("fcm/" + a.id)) x.delete("fcm/" + a.id); }); } catch (_) {}
+      }
+    }
+  }
+}
+
+// Tiap 5 menit: cek tindakan yang menunggu admin, kirim push jika ada yang baru.
+async function cekNotifAdmin(env) {
+  try {
+    const jenis = [
+      ["users", [["ktp", "EQUAL", "menunggu"]], "KTP menunggu verifikasi"],
+      ["users", [["penyedia", "EQUAL", "menunggu"]], "pengajuan penyedia"],
+      ["pesanan", [["pay", "EQUAL", "diperiksa"]], "pembayaran perlu diperiksa"],
+      ["isi", [["st", "EQUAL", "menunggu"]], "isi saldo perlu diperiksa"],
+      ["tarikp", [["st", "EQUAL", "menunggu"]], "penarikan saldo menunggu dikirim"],
+      ["laporan", [["st", "EQUAL", "baru"]], "laporan baru"],
+    ];
+    const ids = [], teks = [];
+    for (const [col, f, label] of jenis) {
+      const r = await query(env, col, f);
+      r.forEach((d) => ids.push(label + ":" + d.id));
+      if (r.length) teks.push(r.length + " " + label);
+    }
+    const prev = (await getDoc(env, "notifstate/admin")) || {data: {ids: []}};
+    const lama = new Set(prev.data.ids || []);
+    const baru = ids.filter((x) => !lama.has(x));
+    if (baru.length) await kirimPushAdmin(env, "SERBA JASA Admin", teks.join(", "));
+    if (baru.length || ids.length !== (prev.data.ids || []).length) await setDoc(env, "notifstate/admin", {ids: ids.slice(0, 400), at: Date.now()});
+  } catch (e) { console.error("cekNotifAdmin", e); }
+}
+
 export default {
   async fetch(req, env) {
     const url = new URL(req.url), cors = corsHeaders(env, req);
@@ -661,6 +730,6 @@ export default {
     }
   },
   async scheduled(event, env, ctx) {
-    ctx.waitUntil(event.cron === "0 20 * * *" ? sapuHarian(env) : lepasOtomatis(env));
+    ctx.waitUntil(event.cron === "0 20 * * *" ? sapuHarian(env) : lepasOtomatis(env).then(() => cekNotifAdmin(env)));
   },
 };
