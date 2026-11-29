@@ -2352,5 +2352,32 @@ window.resetPin=async function(uid){if(!confirm("Hapus PIN penarikan pengguna in
 try{await panggilGw("/pin/reset",{uid});toast("PIN pengguna direset ✓")}catch(e){pinErr(e)}};
 {const _rfP=rekForm;rekForm=function(){return `${UD&&UD.rek&&!bankOkC(String(UD.rek).split("|")[0])?`<div class="nt" style="margin:8px 0">⚠️ Rekening Anda saat ini bukan rekening bank. Penarikan saldo hanya ke rekening bank. Ganti di bawah ke rekening bank atas nama Anda.</div>`:""}`+_rfP()+`<h3>PIN penarikan</h3><div class="card"><div class="in"><div class="mute">PIN 6 angka buatan Anda sendiri (bukan PIN ATM) dipakai setiap tarik saldo dan ganti rekening. Salah 5 kali, terkunci 30 menit. Lupa PIN? Hubungi admin.</div><button class="btn s o" style="margin-top:10px" onclick="ubahPin()">Buat atau ubah PIN</button></div></div>`}}
 </script>
+ <script>
+/* Isi saldo otomatis via payment gateway */
+async function isiOnline(){
+  if(!(IJ>=10000&&IJ<=10000000)){toast("Jumlah isi saldo Rp10.000 sampai Rp10.000.000");return}
+  try{
+    toast("Membuka pembayaran...");
+    const r=await panggilGw("/isi-saldo",{jumlah:IJ});
+    try{await muatSnap(r.snapJs,r.clientKey)}catch(e){location.href=r.url;return}
+    window.snap.pay(r.token,{
+      onSuccess:()=>{toast("Pembayaran berhasil. Saldo bertambah otomatis ✓");S.isiv=false;S.dp=true;render()},
+      onPending:()=>toast("Menunggu pembayaran. Saldo masuk otomatis setelah dibayar."),
+      onError:()=>toast("Pembayaran gagal, coba lagi."),
+      onClose:()=>toast("Jendela pembayaran ditutup")
+    });
+  }catch(e){
+    if(e.code==="gw/down"||e.name==="TypeError")toast("Pembayaran online belum aktif. Gunakan cara manual di bawah.");
+    else toast(e.message||err(e));
+  }
+}
+{const _iv=isiView;
+isiView=function(){
+  return _iv().replace(/<input id="ij"[^>]*>/,m=>m+
+   `<button class="btn y" style="margin:4px 0 6px" onclick="isiOnline()">⚡ Bayar otomatis (QRIS, VA, e-wallet)</button>
+    <div class="mute">Saldo bertambah otomatis begitu pembayaran berhasil, tanpa menunggu admin.</div>
+    <div class="mute" style="margin:14px 0 4px;text-align:center">atau cara manual:</div>`);
+}}
+</script>
 
 </body></html>
