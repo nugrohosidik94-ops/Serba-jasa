@@ -369,6 +369,59 @@ async function sapuHarian(env) {
   }
 }
 
+// ---------- POST /refund (khusus admin): kembalikan dana gateway ke pencari lewat Midtrans ----------
+async function refund(env, req) {
+  if (!env.MIDTRANS_SERVER_KEY) throw new HttpErr(412, "Server Key Midtrans belum diatur.");
+  const m = /^Bearer (.+)$/.exec(req.headers.get("Authorization") || "");
+  const uid = await verifyIdToken(env, m && m[1]);
+  const au = ((await getDoc(env, "users/" + uid)) || {}).data || {};
+  if (au.role !== "admin") throw new HttpErr(403, "Khusus admin.");
+  const body = await req.json().catch(() => ({}));
+  const oid = String(body.oid || "");
+  if (!/^[A-Za-z0-9_-]{1,60}$/.test(oid)) throw new HttpErr(400, "ID pesanan tidak valid.");
+  const ppath = "pesanan/" + oid, ps = await getDoc(env, ppath);
+  if (!ps) throw new HttpErr(404, "Pesanan tidak ditemukan.");
+  const o = ps.data;
+  if (o.via !== "gateway") throw new HttpErr(409, "Pesanan ini tidak dibayar lewat payment gateway.");
+  if (o.st !== "diterima" || o.pay !== "lunas") throw new HttpErr(409, "Hanya pesanan diterima dan lunas yang bisa direfund.");
+  if (["saldo", "dicairkan"].includes(o.cair)) throw new HttpErr(409, "Dana sudah diteruskan ke penyedia.");
+  const trx = (await query(env, "gwtrx", [["oid", "EQUAL", oid], ["st", "EQUAL", "lunas"]]))[0];
+  if (!trx) throw new HttpErr(409, "Transaksi gateway tidak ditemukan.");
+  const orderId = trx.id, amount = trx.data.amt;
+  if (!Number.isInteger(amount) || amount < 1) throw new HttpErr(409, "Nominal transaksi tidak valid.");
+
+  const hdr = {"Content-Type": "application/json", Accept: "application/json", Authorization: basic(env)};
+  const payload = JSON.stringify({refund_key: "SJ-RF-" + oid, amount, reason: String(body.reason || "Refund pesanan").slice(0, 100)});
+  const call = async (path) => {
+    const r = await fetch(API(env) + "/v2/" + encodeURIComponent(orderId) + path, {method: "POST", headers: hdr, body: payload});
+    return r.json().catch(() => ({}));
+  };
+  const ok = (x) => ["200", "201"].includes(String(x.status_code));
+
+  // Coba refund langsung (e-wallet, QRIS, kartu), lalu refund biasa. Midtrans membalas HTTP 200 dengan status_code di badan.
+  let j = await call("/refund/online/direct");
+  if (!ok(j) && String(j.status_code) !== "406") j = await call("/refund");
+  if (String(j.status_code) === "406") {
+    // refund_key sudah dipakai: cek apakah refund penuh memang sudah tercatat di Midtrans
+    const sr = await fetch(API(env) + "/v2/" + encodeURIComponent(orderId) + "/status", {headers: {Accept: "application/json", Authorization: basic(env)}});
+    const st = await sr.json().catch(() => ({}));
+    if (st.transaction_status === "refund") j = {status_code: "200"};
+  }
+  if (!ok(j)) {
+    console.error("Refund Midtrans", orderId, JSON.stringify(j));
+    throw new HttpErr(422, "Midtrans menolak refund: " + (j.status_message || j.status_code || "tidak diketahui") + ".");
+  }
+
+  await runTx(env, async (t) => {
+    const p = await t.get(ppath), g = await t.get("gwtrx/" + orderId);
+    if (!p || p.data.pay !== "lunas") return;
+    t.update(ppath, {pay: "refund", trf: Date.now(), rfby: uid, ...(p.data.st === "diterima" ? {st: "dibatalkan"} : {})});
+    if (g && g.data.st === "lunas") t.update("gwtrx/" + orderId, {st: "refund", tr: Date.now()});
+  });
+  return {ok: true};
+}
+
+
 export default {
   async fetch(req, env) {
     const url = new URL(req.url), cors = corsHeaders(env, req);
@@ -376,6 +429,7 @@ export default {
     try {
       if (req.method === "POST" && url.pathname === "/buat-transaksi") return reply(await buat(env, req), 200, cors);
       if (req.method === "POST" && url.pathname === "/webhook") return await webhook(env, req);
+            if (req.method === "POST" && url.pathname === "/refund") return reply(await refund(env, req), 200, cors);
       if (req.method === "GET" && url.pathname === "/") return reply("Serba Jasa pay: aktif", 200);
       return reply({error: "Tidak ditemukan"}, 404, cors);
     } catch (e) {
