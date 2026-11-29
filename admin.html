@@ -2052,7 +2052,8 @@ window.pgFoto=async function(el){
   var f=el.files&&el.files[0]; if(!f) return;
   try{
     var d=await avatarDari(f);
-    await db.doc("profil/"+U.uid).set({foto:d,nama:UD.nama,at:Date.now()},{merge:true});
+    var pfx=PF[U.uid]||{};
+await db.doc("profil/"+U.uid).set({foto:d,nama:UD.nama,bio:pfx.bio||"",dom:pfx.dom||"",at:Date.now()});
     PF[U.uid]=Object.assign({},PF[U.uid]||{},{foto:d});
     delete PUB[U.uid];
     toast("Foto profil diperbarui ✓"); render();
