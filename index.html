@@ -170,7 +170,7 @@ const IMG=/^data:image\/jpeg;base64,[A-Za-z0-9+\/=]+$/;
 function kecil(file){return new Promise((ok,no)=>{const r=new FileReader();r.onload=()=>{const i=new Image();i.onload=()=>{const s=Math.min(1,800/Math.max(i.width,i.height)),c=document.createElement("canvas");c.width=i.width*s;c.height=i.height*s;c.getContext("2d").drawImage(i,0,0,c.width,c.height);ok(c.toDataURL("image/jpeg",.6))};i.onerror=no;i.src=r.result};r.onerror=no;r.readAsDataURL(file)})}
 async function foto(k,el){const f=el.files[0];if(!f)return;try{FOT[k]=await kecil(f);toast("Foto "+k+" siap")}catch(e){toast("Foto gagal dibaca")}}
 function ganti(m){AM=m;render()}
-function fotoIn(){return `<label class="mute">Foto KTP</label><input type="file" accept="image/*" onchange="foto('ktp',this)"><label class="mute">Foto selfie (foto wajah Anda)</label><input type="file" accept="image/*" onchange="foto('selfie',this)">`}
+function fotoIn(){return `<label class="mute">Foto KTP</label><input type="file" accept="image/*" onchange="foto('ktp',this)"><label class="mute">Foto selfie (foto wajah Anda)</label><input type="file" accept="image/*" capture="user" onchange="foto('selfie',this)">`}
 function authView(){const d=AM==="daftar";return `<div class="hero"><h2>${d?"Daftar akun":"Masuk"}</h2><p>${CONFIG.slogan}</p></div>${d?`<input id="an" placeholder="Nama lengkap"><input id="ah" type="tel" placeholder="Nomor HP">`:""}<input id="ae" type="email" placeholder="Email"><input id="ap" type="password" placeholder="Sandi (min. 6 karakter)">${d?fotoIn()+`<p class="mute">Foto KTP dipakai hanya untuk verifikasi dan hanya bisa dilihat admin.</p>`:""}<button class="btn y" onclick="${d?"daftar()":"masuk()"}">${d?"Daftar":"Masuk"}</button><button class="btn o" style="margin-top:8px" onclick="ganti('${d?"masuk":"daftar"}')">${d?"Sudah punya akun? Masuk":"Belum punya akun? Daftar"}</button>`}
 async function masuk(){try{await auth.signInWithEmailAndPassword($("#ae").value.trim(),$("#ap").value)}catch(e){toast(err(e))}}
 async function daftar(){const n=$("#an").value.trim(),h=$("#ah").value.trim(),e=$("#ae").value.trim(),p=$("#ap").value;
@@ -386,7 +386,7 @@ try{await db.doc("users/"+U.uid).update({rek:[b,n,a].join(" | ")});EDR=false;ren
 async function simpanRek(){
 const b=$("#rb").value.trim(),n=$("#rn").value.trim(),a=$("#ra").value.trim();
 if(!b||n.length<5||!a){toast("Lengkapi bank, nomor rekening, dan atas nama");return}
-if(a.toLowerCase()!==String(UD.nama||"").trim().toLowerCase()){toast("Atas nama harus sama dengan nama KTP: "+UD.nama);return}
+if(!namaMirip(a,UD.nama)){toast("Atas nama harus sesuai dengan nama KTP: "+UD.nama);return}
 const up={rek:[b,n,a].join(" | ")};
 if(UD.rek)up.rt=firebase.firestore.FieldValue.serverTimestamp();
 try{await db.doc("users/"+U.uid).update(up);EDR=false;render();window.scrollTo(0,0);toast("Rekening tersimpan")}catch(e){toast(err(e))}}
@@ -1551,7 +1551,7 @@ try{render()}catch(e){}
 window.simpanRek=async function(){
 const b=$("#rb").value.trim(),n=$("#rn").value.trim(),a=$("#ra").value.trim();
 if(!b||n.length<5||!a){toast("Lengkapi bank, nomor rekening, dan atas nama");return}
-if(a.toLowerCase()!==String(UD.nama||"").trim().toLowerCase()){toast("Atas nama harus sama dengan nama KTP: "+UD.nama);return}
+if(!namaMirip(a,UD.nama)){toast("Atas nama harus sesuai dengan nama KTP: "+UD.nama);return}
 if(!bankOkC(b)){toast("Penarikan hanya ke rekening bank. Pilih nama bank dari daftar.");return}
 if(_pinBusy)return;_pinBusy=true;try{const pin=await mintaPin("Konfirmasi perubahan rekening.");if(!pin)return;await panggilGw("/rekening",{rek:[b,n,a].join(" | "),pin});EDR=false;render();window.scrollTo(0,0);toast("Rekening tersimpan")}catch(e){pinErr(e)}finally{_pinBusy=false}};
 </script>
@@ -1787,11 +1787,19 @@ function kecilOcr(f){return new Promise(function(ok,no){const r=new FileReader()
 const _nn=s=>String(s||"").toUpperCase().replace(/[^A-Z ]/g," ").replace(/\s+/g," ").trim();
 function _ed(a,b){const m=[];for(let i=0;i<=a.length;i++)m[i]=[i];for(let j=1;j<=b.length;j++)m[0][j]=j;for(let i=1;i<=a.length;i++)for(let j=1;j<=b.length;j++)m[i][j]=Math.min(m[i-1][j]+1,m[i][j-1]+1,m[i-1][j-1]+(a[i-1]===b[j-1]?0:1));return m[a.length][b.length]}
 const _kt=(a,b)=>a===b||(a.length>=4&&b.length>=4&&_ed(a,b)<=1);
+/* Pencocokan nama: abaikan huruf besar/kecil, tanda baca, spasi. Nama depan harus sama dan nama lain harus mirip (salah 1-2 huruf diloloskan, nama kurang lengkap/inisial boleh); yang menyimpang jauh ditolak */
+const _kt2=(a,b)=>a===b||(a.length>=4&&b.length>=4&&_ed(a,b)<=1)||(a.length>=7&&b.length>=7&&_ed(a,b)<=2);
+function namaMirip(x,y){const a=_nn(x).split(" ").filter(Boolean),k=_nn(y).split(" ").filter(Boolean);if(!a.length||!k.length)return false;
+const tk=(p,q)=>_kt2(p,q)||(p.length===1&&q[0]===p)||(q.length===1&&p[0]===q);
+const sw=a.length>1&&k.length>1&&tk(a[0],k[1])&&tk(a[1],k[0]);
+if(!(tk(a[0],k[0])||sw))return false;
+const s=a.length<=k.length?a:k,l=a.length<=k.length?k:a,used=new Set();
+return s.every(p=>{const i=l.findIndex((q,j)=>!used.has(j)&&tk(p,q));if(i<0)return false;used.add(i);return true})}
 function namaKtp(t){const L=String(t||"").split(/\n/);for(let i=0;i<L.length;i++){const w=_nn(L[i]).split(" ");if(w.length>1&&_ed(w[0],"NAMA")<=1)return w.slice(1).join(" ")}return""}
 function namaCocok(akun,t){const a=_nn(akun).split(" ").filter(Boolean);if(!a.length)return{ok:true,baca:""};
 const nl=namaKtp(t);
-if(nl){const k=nl.split(" ").filter(Boolean);return{ok:a.length===k.length&&a.every(function(x,i){return _kt(x,k[i])}),baca:nl}}
-const all=_nn(t).split(" ");return{ok:a.every(function(x){return all.some(function(y){return _kt(x,y)})}),baca:""}}
+if(nl)return{ok:namaMirip(akun,nl),baca:nl};
+const all=_nn(t).split(" ");return{ok:a.every(function(x){return all.some(function(y){return _kt2(x,y)})}),baca:""}}
 const _foto0=window.foto;
 window.foto=async function(k,el){
 await _foto0(k,el);
@@ -1804,7 +1812,7 @@ if(OCRP)await OCRP;
 if(OCRS.st!=="selesai")return true;
 const c=namaCocok(nama,OCRS.txt);
 if(c.ok)return true;
-sheetInfo("Pendaftaran gagal: nama tidak sesuai KTP","Nama akun harus sama dengan nama di KTP. Nama akun: <b>"+esc(nama)+"</b>."+(c.baca?" Nama yang terbaca di KTP: <b>"+esc(c.baca)+"</b>.":" Nama di foto KTP tidak terbaca sama dengan nama akun.")+" Perbaiki nama akun agar sama persis dengan KTP, atau unggah ulang foto KTP yang lebih jelas (terang, tidak silau, semua sisi terlihat).");
+sheetInfo("Pendaftaran gagal: nama tidak sesuai KTP","Nama akun harus sama dengan nama di KTP. Nama akun: <b>"+esc(nama)+"</b>."+(c.baca?" Nama yang terbaca di KTP: <b>"+esc(c.baca)+"</b>.":" Nama di foto KTP tidak terbaca sama dengan nama akun.")+" Nama akun harus sama dengan nama di KTP (selisih huruf kecil masih diterima). Perbaiki nama akun, atau unggah ulang foto KTP yang lebih jelas (terang, tidak silau, semua sisi terlihat).");
 toast("Gagal: nama harus sesuai dengan KTP");
 return false}
 const _dft1=window.daftar;

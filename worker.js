@@ -442,6 +442,18 @@ async function refund(env, req) {
 // PIN 6 angka buatan penyedia sendiri (BUKAN PIN ATM). Disimpan sebagai hash PBKDF2 + salt di /pin/{uid},
 // yang tidak bisa dibaca atau ditulis dari aplikasi (hanya Worker). Salah 5 kali = terkunci 30 menit.
 // Penarikan hanya ke rekening bank. Nomor e-wallet tidak bisa dipastikan milik pemilik akun, jadi tidak diterima.
+// Pencocokan nama: abaikan huruf besar/kecil, tanda baca, spasi. Nama depan harus sama, nama lain harus mirip (salah 1-2 huruf diloloskan, nama kurang lengkap/inisial boleh); yang menyimpang jauh ditolak.
+const _nn = (s) => String(s || "").toUpperCase().replace(/[^A-Z ]/g, " ").replace(/\s+/g, " ").trim();
+function _ed(a, b) { const m = []; for (let i = 0; i <= a.length; i++) m[i] = [i]; for (let j = 1; j <= b.length; j++) m[0][j] = j;
+  for (let i = 1; i <= a.length; i++) for (let j = 1; j <= b.length; j++) m[i][j] = Math.min(m[i-1][j] + 1, m[i][j-1] + 1, m[i-1][j-1] + (a[i-1] === b[j-1] ? 0 : 1));
+  return m[a.length][b.length]; }
+const _kt2 = (a, b) => a === b || (a.length >= 4 && b.length >= 4 && _ed(a, b) <= 1) || (a.length >= 7 && b.length >= 7 && _ed(a, b) <= 2);
+function namaMirip(x, y) {const a=_nn(x).split(" ").filter(Boolean),k=_nn(y).split(" ").filter(Boolean);if(!a.length||!k.length)return false;
+const tk=(p,q)=>_kt2(p,q)||(p.length===1&&q[0]===p)||(q.length===1&&p[0]===q);
+const sw=a.length>1&&k.length>1&&tk(a[0],k[1])&&tk(a[1],k[0]);
+if(!(tk(a[0],k[0])||sw))return false;
+const s=a.length<=k.length?a:k,l=a.length<=k.length?k:a,used=new Set();
+return s.every(p=>{const i=l.findIndex((q,j)=>!used.has(j)&&tk(p,q));if(i<0)return false;used.add(i);return true})}
 const BANK_OK = ["bca", "bri", "bni", "mandiri", "bsi", "cimbniaga", "cimb", "permata", "btn", "danamon", "jago", "seabank", "mega", "maybank", "ocbcnisp", "ocbc", "panin", "btpn", "jenius", "dki"];
 const bankOk = (nama) => BANK_OK.includes(String(nama || "").toLowerCase().replace(/^bank\s+/, "").replace(/[^a-z0-9]/g, ""));
 const PIN_MAX = 5, PIN_KUNCI = 30 * 60000, JEDA_REK = 24 * 3600000;
@@ -531,8 +543,8 @@ async function rekening(env, req) {
   const u = await bacaUser(env, uid);
   // Atas nama rekening wajib sama dengan nama akun (nama KTP), seperti aturan Firestore sebelumnya (admin dikecualikan saat menyimpan).
   const namaSah = u.namaKtp || u.nama; // namaKtp diisi admin saat menyetujui KTP
-  if (u.role !== "admin" && parts[2].trim().toLowerCase() !== String(namaSah || "").trim().toLowerCase())
-    throw new HttpErr(400, "Atas nama harus sama dengan nama KTP: " + namaSah);
+  if (u.role !== "admin" && !namaMirip(parts[2], namaSah))
+    throw new HttpErr(400, "Atas nama harus sesuai dengan nama KTP: " + namaSah);
   await periksaPin(env, uid, b.pin);
   // Penguncian 24 jam hanya jika rekening lama adalah rekening bank (migrasi dari e-wallet tidak dikunci).
   const ganti = !!u.rek && u.rek !== rek && bankOk(String(u.rek).split("|")[0]);
@@ -552,7 +564,7 @@ async function tarik(env, req) {
   if (!u.rek || u.rek.length < 5) throw new HttpErr(409, "Isi rekening penarikan dulu.");
   const pr = String(u.rek).split("|");
   if (!bankOk(pr[0])) throw new HttpErr(403, "Penarikan hanya ke rekening bank. Ganti rekening Anda ke rekening bank di bagian Rekening penarikan saldo.");
-  if (pr.length !== 3 || pr[2].trim().toLowerCase() !== String(u.namaKtp || u.nama || "").trim().toLowerCase())
+  if (pr.length !== 3 || !namaMirip(pr[2], u.namaKtp || u.nama || ""))
     throw new HttpErr(403, "Atas nama rekening harus sama dengan nama KTP. Perbaiki rekening Anda.");
   if (u.rt && Date.now() < u.rt + JEDA_REK) throw new HttpErr(403, "Rekening baru diganti. Penarikan bisa diajukan lagi sekitar " + Math.ceil((u.rt + JEDA_REK - Date.now()) / 3600000) + " jam lagi.");
   await periksaPin(env, uid, b.pin);
