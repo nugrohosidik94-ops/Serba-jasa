@@ -207,3 +207,28 @@
     if (r && typeof window.list === "function") r.innerHTML = window.list(S.q, S.kat || "");
   }, true);
 })();
+(function(){
+  var rules=function(p){
+    return p+" body.sj-auth .sj-sheet a{color:#8fb3ff!important}"
+      +p+" body.sj-auth .sj-sheet .btn.o{color:#fff!important;border-color:#8fb3ff!important}"
+      +p+" body.sj-auth .sj-sheet input::placeholder{color:#a9b8d6!important}";
+  };
+  var s=document.createElement("style");
+  s.textContent="@media (prefers-color-scheme:dark){"+rules(':root:not([data-theme="light"])')+"}"+rules(':root[data-theme="dark"]');
+  document.head.appendChild(s);
+
+  window.pgFoto = async function (el) {
+    var f = el.files[0];
+    if (!f) return;
+    try {
+      var d = await avatarDari(f);
+      var p = PF[U.uid] || {};
+      var doc = { nama: UD.nama, foto: d, bio: p.bio || "", dom: p.dom || "", at: Date.now() };
+      await db.doc("profil/" + U.uid).set(doc, { merge: true });
+      PF[U.uid] = Object.assign({}, p, doc);
+      delete PUB[U.uid];
+      toast("Foto profil diperbarui ✓");
+      render();
+    } catch (e) { toast(err(e)); }
+  };
+})();
