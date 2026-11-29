@@ -448,10 +448,11 @@ function _ed(a, b) { const m = []; for (let i = 0; i <= a.length; i++) m[i] = [i
   for (let i = 1; i <= a.length; i++) for (let j = 1; j <= b.length; j++) m[i][j] = Math.min(m[i-1][j] + 1, m[i][j-1] + 1, m[i-1][j-1] + (a[i-1] === b[j-1] ? 0 : 1));
   return m[a.length][b.length]; }
 const _kt2 = (a, b) => a === b || (a.length >= 4 && b.length >= 4 && _ed(a, b) <= 1) || (a.length >= 7 && b.length >= 7 && _ed(a, b) <= 2);
-function namaMirip(x, y) {const a=_nn(x).split(" ").filter(Boolean),k=_nn(y).split(" ").filter(Boolean);if(!a.length||!k.length)return false;
+function namaMirip(x, y, r) {const a=_nn(x).split(" ").filter(Boolean),k=_nn(y).split(" ").filter(Boolean);if(!a.length||!k.length)return false;
 const tk=(p,q)=>_kt2(p,q)||(p.length===1&&q[0]===p)||(q.length===1&&p[0]===q);
 const sw=a.length>1&&k.length>1&&tk(a[0],k[1])&&tk(a[1],k[0]);
 if(!(tk(a[0],k[0])||sw))return false;
+const ja=a.join(""),jk=k.join("");if(_ed(ja,jk)<=Math.max(2,Math.floor(Math.max(ja.length,jk.length)*(r||.2))))return true;
 const s=a.length<=k.length?a:k,l=a.length<=k.length?k:a,used=new Set();
 return s.every(p=>{const i=l.findIndex((q,j)=>!used.has(j)&&tk(p,q));if(i<0)return false;used.add(i);return true})}
 const BANK_OK = ["bca", "bri", "bni", "mandiri", "bsi", "cimbniaga", "cimb", "permata", "btn", "danamon", "jago", "seabank", "mega", "maybank", "ocbcnisp", "ocbc", "panin", "btpn", "jenius", "dki"];

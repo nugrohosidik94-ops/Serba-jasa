@@ -1789,10 +1789,11 @@ function _ed(a,b){const m=[];for(let i=0;i<=a.length;i++)m[i]=[i];for(let j=1;j<
 const _kt=(a,b)=>a===b||(a.length>=4&&b.length>=4&&_ed(a,b)<=1);
 /* Pencocokan nama: abaikan huruf besar/kecil, tanda baca, spasi. Nama depan harus sama dan nama lain harus mirip (salah 1-2 huruf diloloskan, nama kurang lengkap/inisial boleh); yang menyimpang jauh ditolak */
 const _kt2=(a,b)=>a===b||(a.length>=4&&b.length>=4&&_ed(a,b)<=1)||(a.length>=7&&b.length>=7&&_ed(a,b)<=2);
-function namaMirip(x,y){const a=_nn(x).split(" ").filter(Boolean),k=_nn(y).split(" ").filter(Boolean);if(!a.length||!k.length)return false;
+function namaMirip(x,y,r){const a=_nn(x).split(" ").filter(Boolean),k=_nn(y).split(" ").filter(Boolean);if(!a.length||!k.length)return false;
 const tk=(p,q)=>_kt2(p,q)||(p.length===1&&q[0]===p)||(q.length===1&&p[0]===q);
 const sw=a.length>1&&k.length>1&&tk(a[0],k[1])&&tk(a[1],k[0]);
 if(!(tk(a[0],k[0])||sw))return false;
+const ja=a.join(""),jk=k.join("");if(_ed(ja,jk)<=Math.max(2,Math.floor(Math.max(ja.length,jk.length)*(r||.2))))return true;
 const s=a.length<=k.length?a:k,l=a.length<=k.length?k:a,used=new Set();
 return s.every(p=>{const i=l.findIndex((q,j)=>!used.has(j)&&tk(p,q));if(i<0)return false;used.add(i);return true})}
 function namaKtp(t){const L=String(t||"").split(/\n/);for(let i=0;i<L.length;i++){const w=_nn(L[i]).split(" ");if(w.length>1&&_ed(w[0],"NAMA")<=1)return w.slice(1).join(" ")}return""}
