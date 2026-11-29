@@ -294,7 +294,10 @@ async function webhook(env, req) {
 
   if (!paid) {
     if (["expire", "cancel", "deny", "failure"].includes(s.transaction_status) && g.st === "menunggu") await updateDoc(env, tpath, {st: s.transaction_status});
-    if (["refund", "partial_refund", "chargeback", "partial_chargeback"].includes(s.transaction_status) && g.st === "lunas") {
+    // [ISI SALDO] refund/chargeback pada isi saldo: tandai perlu dicek manual, jangan lewat alur pesanan
+    if (["refund", "partial_refund", "chargeback", "partial_chargeback"].includes(s.transaction_status) && g.st === "lunas" && g.tipe === "isi") {
+      await updateDoc(env, tpath, {st: "perlu-cek", cat: "Midtrans melaporkan " + s.transaction_status + " pada isi saldo"});
+    } else if (["refund", "partial_refund", "chargeback", "partial_chargeback"].includes(s.transaction_status) && g.st === "lunas") {
       // Refund di dashboard Midtrans -> pesanan ikut ditandai refund jika dana belum masuk saldo penyedia.
       const full = s.transaction_status === "refund", ppath = "pesanan/" + g.oid;
       await runTx(env, async (t) => {
@@ -314,6 +317,8 @@ async function webhook(env, req) {
   }
   if (g.st === "lunas") return reply("ok", 200);
   if (Math.round(Number(s.gross_amount)) !== g.amt) { await updateDoc(env, tpath, {st: "perlu-cek", cat: "nominal berbeda"}); return reply("ok", 200); }
+  // [ISI SALDO] pembayaran isi saldo: kreditkan ke dompet
+  if (g.tipe === "isi") { await isiLunas(env, b.order_id, g); return reply("ok", 200); }
 
   const ppath = "pesanan/" + g.oid, p0 = await getDoc(env, ppath);
   const r = p0 ? await hitung(env, p0.data) : null;
@@ -565,6 +570,59 @@ async function tarik(env, req) {
   return {ok: true, id: tid};
 }
 
+// ---------- POST /isi-saldo: isi dompet lewat Midtrans ----------
+async function isiSaldo(env, req) {
+  if (!env.MIDTRANS_SERVER_KEY) throw new HttpErr(412, "Server Key Midtrans belum diatur.");
+  if (!env.MIDTRANS_CLIENT_KEY) throw new HttpErr(412, "Client Key Midtrans belum diatur.");
+  const uid = await authUid(env, req);
+  const b = await req.json().catch(() => ({}));
+  const v = Number(b.jumlah);
+  if (!Number.isInteger(v) || v < 10000 || v > 10000000) throw new HttpErr(400, "Jumlah isi saldo Rp10.000 sampai Rp10.000.000.");
+  const cfg = ((await getDoc(env, "config/bayar")) || {}).data || {};
+  if (cfg.dw !== true) throw new HttpErr(403, "Dompet belum diaktifkan admin.");
+  const u = await bacaUser(env, uid);
+  if (u.ktp !== "disetujui") throw new HttpErr(403, "Verifikasi identitas belum disetujui.");
+
+  const out = (token, url) => ({token, url, clientKey: env.MIDTRANS_CLIENT_KEY, snapJs: SNAP(env) + "/snap/snap.js"});
+  // pakai ulang tagihan yang masih menunggu dengan nominal sama
+  const lama = await query(env, "gwtrx", [["uid", "EQUAL", uid], ["st", "EQUAL", "menunggu"]]);
+  const pakai = lama.find((x) => x.data.tipe === "isi" && x.data.amt === v && x.data.tok && Date.now() - x.data.at < 23 * 3600000);
+  if (pakai) return out(pakai.data.tok, pakai.data.url);
+
+  const orderId = "ISI-" + Date.now() + Math.floor(Math.random() * 1000);
+  const pm = (env.PAY_METHODS || "").split(",").map((x) => x.trim()).filter(Boolean);
+  const res = await fetch(SNAP(env) + "/snap/v1/transactions", {
+    method: "POST",
+    headers: {"Content-Type": "application/json", Accept: "application/json", Authorization: basic(env)},
+    body: JSON.stringify({
+      transaction_details: {order_id: orderId, gross_amount: v},
+      item_details: [{id: "isi", price: v, quantity: 1, name: "Isi saldo dompet"}],
+      customer_details: {first_name: String(u.nama || "Pengguna").slice(0, 40), phone: u.hp || undefined},
+      expiry: {unit: "hours", duration: 24},
+      ...(pm.length ? {enabled_payments: pm} : {}),
+      callbacks: {finish: env.SITE_URL || undefined},
+    }),
+  });
+  const j = await res.json().catch(() => ({}));
+  if (!res.ok || !j.redirect_url) { console.error("Midtrans isi", res.status, JSON.stringify(j)); throw new HttpErr(502, "Gateway pembayaran gagal."); }
+  await setDoc(env, "gwtrx/" + orderId, {tipe: "isi", uid, amt: v, st: "menunggu", at: Date.now(), tok: j.token, url: j.redirect_url});
+  return out(j.token, j.redirect_url);
+}
+
+// Saldo masuk otomatis. Idempoten: webhook ganda tidak menambah dua kali.
+async function isiLunas(env, orderId, g) {
+  const tpath = "gwtrx/" + orderId, mid = "i_" + orderId, now = Date.now();
+  await runTx(env, async (t) => {
+    const a = await t.get(tpath);
+    if (!a || a.data.st === "lunas") return;
+    const rf = "dompet/" + g.uid, ds = await t.get(rf), us = await t.get("users/" + g.uid);
+    t.update(tpath, {st: "lunas", tp: now});
+    t.set("isi/" + orderId, {uid: g.uid, nama: String((us && us.data.nama) || ""), jumlah: g.amt, st: "disetujui", via: "gateway", at: now});
+    t.set("mutasi/" + mid, {uid: g.uid, j: "isi", d: g.amt, k: "Isi saldo (otomatis)", ref: orderId, at: now});
+    if (ds) t.update(rf, {s: ds.data.s + g.amt, lm: mid, at: now}); else t.set(rf, {s: g.amt, lm: mid, at: now});
+  });
+}
+
 export default {
   async fetch(req, env) {
     const url = new URL(req.url), cors = corsHeaders(env, req);
@@ -579,6 +637,7 @@ export default {
       if (req.method === "POST" && url.pathname === "/pin/reset") return reply(await pinReset(env, req), 200, cors);
       if (req.method === "POST" && url.pathname === "/rekening") return reply(await rekening(env, req), 200, cors);
       if (req.method === "POST" && url.pathname === "/tarik") return reply(await tarik(env, req), 200, cors);
+      if (req.method === "POST" && url.pathname === "/isi-saldo") return reply(await isiSaldo(env, req), 200, cors);
       if (req.method === "GET" && url.pathname === "/") return reply("Serba Jasa pay: aktif", 200);
       return reply({error: "Tidak ditemukan"}, 404, cors);
     } catch (e) {
