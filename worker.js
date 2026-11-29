@@ -436,6 +436,9 @@ async function refund(env, req) {
 // ---------- PIN penarikan ----------
 // PIN 6 angka buatan penyedia sendiri (BUKAN PIN ATM). Disimpan sebagai hash PBKDF2 + salt di /pin/{uid},
 // yang tidak bisa dibaca atau ditulis dari aplikasi (hanya Worker). Salah 5 kali = terkunci 30 menit.
+// Penarikan hanya ke rekening bank. Nomor e-wallet tidak bisa dipastikan milik pemilik akun, jadi tidak diterima.
+const BANK_OK = ["bca", "bri", "bni", "mandiri", "bsi", "cimbniaga", "cimb", "permata", "btn", "danamon", "jago", "seabank", "mega", "maybank", "ocbcnisp", "ocbc", "panin", "btpn", "jenius", "dki"];
+const bankOk = (nama) => BANK_OK.includes(String(nama || "").toLowerCase().replace(/^bank\s+/, "").replace(/[^a-z0-9]/g, ""));
 const PIN_MAX = 5, PIN_KUNCI = 30 * 60000, JEDA_REK = 24 * 3600000;
 const authUid = async (env, req) => { const m = /^Bearer (.+)$/.exec(req.headers.get("Authorization") || ""); return verifyIdToken(env, m && m[1]); };
 function cekFormatPin(pin) {
@@ -519,14 +522,16 @@ async function rekening(env, req) {
   const rek = String(b.rek || "").trim(), parts = rek.split("|");
   if (rek.length < 5 || rek.length > 150 || parts.length !== 3 || parts.some((x) => !x.trim()) || parts[1].trim().length < 5)
     throw new HttpErr(400, "Lengkapi bank, nomor, dan atas nama.");
+  if (!bankOk(parts[0])) throw new HttpErr(400, "Penarikan hanya ke rekening bank. Pilih nama bank dari daftar (e-wallet tidak didukung).");
   const u = await bacaUser(env, uid);
   // Atas nama rekening wajib sama dengan nama akun (nama KTP), seperti aturan Firestore sebelumnya (admin dikecualikan saat menyimpan).
   if (u.role !== "admin" && parts[2].trim().toLowerCase() !== String(u.nama || "").trim().toLowerCase())
     throw new HttpErr(400, "Atas nama harus sama dengan nama KTP: " + u.nama);
   await periksaPin(env, uid, b.pin);
-  const ganti = !!u.rek && u.rek !== rek;
+  // Penguncian 24 jam hanya jika rekening lama adalah rekening bank (migrasi dari e-wallet tidak dikunci).
+  const ganti = !!u.rek && u.rek !== rek && bankOk(String(u.rek).split("|")[0]);
   // Rekening lama sudah ada lalu diganti: tarik saldo dikunci 24 jam (rt), sama seperti aturan sebelumnya.
-  await updateDoc(env, "users/" + uid, {rek, ...(u.rek ? (ganti ? {rt: new Date()} : {}) : {})});
+  await updateDoc(env, "users/" + uid, {rek, ...(ganti ? {rt: new Date()} : {})});
   return {ok: true};
 }
 
@@ -540,6 +545,7 @@ async function tarik(env, req) {
   if (u.ktp !== "disetujui") throw new HttpErr(403, "Verifikasi identitas belum disetujui.");
   if (!u.rek || u.rek.length < 5) throw new HttpErr(409, "Isi rekening penarikan dulu.");
   const pr = String(u.rek).split("|");
+  if (!bankOk(pr[0])) throw new HttpErr(403, "Penarikan hanya ke rekening bank. Ganti rekening Anda ke rekening bank di bagian Rekening penarikan saldo.");
   if (pr.length !== 3 || pr[2].trim().toLowerCase() !== String(u.nama || "").trim().toLowerCase())
     throw new HttpErr(403, "Atas nama rekening harus sama dengan nama KTP. Perbaiki rekening Anda.");
   if (u.rt && Date.now() < u.rt + JEDA_REK) throw new HttpErr(403, "Rekening baru diganti. Penarikan bisa diajukan lagi sekitar " + Math.ceil((u.rt + JEDA_REK - Date.now()) / 3600000) + " jam lagi.");
