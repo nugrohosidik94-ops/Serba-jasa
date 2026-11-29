@@ -2103,7 +2103,7 @@ async function tampilkanNotifikasi(title, opt) {
   } catch (e) { console.error(e); }
 }
  function beep(){try{var c=new(window.AudioContext||window.webkitAudioContext)(),o=c.createOscillator(),g=c.createGain();o.frequency.value=880;g.gain.value=.08;o.connect(g);g.connect(c.destination);o.start();setTimeout(function(){o.stop();c.close()},180)}catch(e){}}
-var LASTN=null;function chkN(){if(!U||!UD)return;var n=notifs(),c=n.length;if(LASTN!==null&&c>LASTN){if(pref("sj_ns",1))beep();if(pref("sj_nd",0)&&window.Notification&&Notification.permission==="granted"&&document.hidden){var x=n[0];tampilkanNotifikasi("SERBA JASA",{body:String((x&&x[1])||L("Ada notifikasi baru","New notification")).slice(0,120)})}}LASTN=c}
+var LASTN=null;function chkN(){if(!U||!UD)return;var n=notifs(),c=n.length;if(LASTN!==null&&c>LASTN){if(pref("sj_ns",1))beep();if(pref("sj_nd",0)&&window.Notification&&Notification.permission==="granted"&&document.hidden){var x=n[0];tampilkanNotifikasi("SERBA JASA",{body:String((x&&x[1])||L("Ada notifikasi baru","tampilkanNotifikasi")).slice(0,120)})}}LASTN=c}
 /* ---------- halaman ---------- */
  window.pgInfoX=function(){var e=document.querySelector(".pg-sh");if(e)e.remove()};
 window.pgInfo=function(){sheet("SERBA JASA",'<p style="text-align:center;margin:8px 0 16px">Versi '+VER+'</p><button class="btn y" onclick="pgInfoX()">Tutup</button>')};
