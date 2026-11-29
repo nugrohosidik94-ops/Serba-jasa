@@ -188,3 +188,12 @@
 
   T(function () { render(); });
 })();
+(function(){
+  var _cv = window.cariView;
+  if (typeof _cv === "function") {
+    window.cariView = function () {
+      return _cv().replace(/innerHTML=list\(/g, "innerHTML=window.list(");
+    };
+  }
+  try { render(); } catch (e) {}
+})();
