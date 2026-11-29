@@ -150,5 +150,33 @@
     catch (e) { toast(err(e)); }
   };
 
+  /* ---------- 5. Banner "Email belum terverifikasi": hilang otomatis setelah diverifikasi ----------
+     Penyebab banner bertahan: aplikasi memakai status email yang tersimpan di perangkat dan
+     baru diperbarui sekitar 1 jam sekali. Di sini status dicek ulang ke server saat aplikasi
+     dibuka, saat kembali ke aplikasi, dan tiap 15 detik selama email belum terverifikasi. */
+  (function () {
+    var sibuk = false, terakhir = 0;
+    async function segarkan(paksa) {
+      var u = auth.currentUser;
+      if (!u || u.emailVerified || sibuk) return;
+      var now = Date.now();
+      if (!paksa && now - terakhir < 4000) return;
+      terakhir = now; sibuk = true;
+      try {
+        await u.reload();
+        if (u.emailVerified) {
+          await u.getIdToken(true);          /* token baru agar aturan Firestore ikut mengenali email terverifikasi */
+          toast("Email terverifikasi ✓");
+          render();
+        }
+      } catch (e) { /* abaikan, dicoba lagi nanti */ }
+      finally { sibuk = false; }
+    }
+    auth.onAuthStateChanged(function (u) { if (u && !u.emailVerified) segarkan(true); });
+    document.addEventListener("visibilitychange", function () { if (document.visibilityState === "visible") segarkan(); });
+    window.addEventListener("focus", function () { segarkan(); });
+    setInterval(function () { if (document.visibilityState === "visible") segarkan(); }, 15000);
+  })();
+
   T(render);
 })();
