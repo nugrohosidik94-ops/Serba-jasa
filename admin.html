@@ -135,7 +135,7 @@ render();
 </script><script>if(typeof firebase==="undefined"){document.getElementById("m").innerHTML='<h2>Firebase gagal dimuat</h2><p class="mute">Koneksi ke layanan login terblokir. Matikan Data Saver Chrome, pemblokir iklan, atau DNS pribadi, lalu muat ulang.</p><button class="btn" onclick="location.reload()">Muat ulang</button>';document.getElementById("n").style.display="none"}</script>
 <script>
 /* ===== FASE 2: AKUN (Firebase Auth + Firestore) ===== */
-firebase.initializeApp({apiKey:"AIzaSyAcp03rTmdn-lcvqtd6OG0lD2mI1C6BlHA",authDomain:"serba-jasa.firebaseapp.com",projectId:"serba-jasa",appId:"1:949487663228:web:7f33f574afca4a576b71f9"});
+firebase.initializeApp({apiKey:"AIzaSyAcp03rTmdn-lcvqtd6OG0lD2mI1C6BlHA",authDomain:"serba-jasa.firebaseapp.com",projectId:"serba-jasa",messagingSenderId:"949487663228",appId:"1:949487663228:web:7f33f574afca4a576b71f9"});
 const auth=firebase.auth(),db=firebase.firestore();
 let U=null,UD=null,READY=false,AM="masuk",FOT={ktp:"",selfie:""},unsub=null,LOADED=0,PK=[],PP=[],SEL=null;
 NAV.a.push(["profil","👤","Profil"]);
