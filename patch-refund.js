@@ -74,20 +74,38 @@
       toast("Pesanan dibatalkan, refund manual dicatat ✓");
     } catch (e) { toast(err(e)); }
   }
-  window.SJR = { dompet: refundDompet, manual: refundManual };
+  async function refundGateway(id) {
+    var o = OA.find(function (x) { return String(x.id) === String(id); }); if (!o) return;
+    var jml = o.h - (o.pot || 0);
+    if (!confirm("Kembalikan " + rp(jml) + " ke " + o.cn + " lewat Midtrans? Uang kembali ke metode bayar pencari.")) return;
+    try {
+      toast("Memproses refund...");
+      await panggilGw("/refund", { oid: String(id) });
+      toastL("✅ Refund dikirim ke pencari lewat Midtrans. Pesanan dibatalkan.");
+    } catch (e) {
+      toastL("⚠️ " + (e.message || "Refund gagal") + " Jika metode bayar tidak didukung, pakai Tandai refund manual.");
+    }
+  }
+  window.SJR = { dompet: refundDompet, manual: refundManual, gateway: refundGateway };
 
   function kartu(o) {
     var jml = o.h - (o.pot || 0), pw = o.pw === true,
       via = o.via === "gateway" ? "payment gateway" : pw ? "dompet" : "QRIS / transfer",
+      gw = o.via === "gateway",
       btn = pw
         ? '<button class="btn s y" onclick="SJR.dompet(\'' + o.id + '\')">↩️ Refund ke dompet pencari</button>'
-        : '<button class="btn s y" onclick="SJR.manual(\'' + o.id + '\')">↩️ Tandai refund manual</button>';
+        : gw
+          ? '<button class="btn s y" onclick="SJR.gateway(\'' + o.id + '\')">💸 Refund otomatis (Midtrans)</button>' +
+            '<button class="btn s o" onclick="SJR.manual(\'' + o.id + '\')">Tandai manual</button>'
+          : '<button class="btn s y" onclick="SJR.manual(\'' + o.id + '\')">↩️ Tandai refund manual</button>';
     return '<div class="card" style="border-left:5px solid #dc2626"><div class="in">' +
       '<div class="row"><b>' + esc(o.jn) + '</b><b class="price">' + rp(jml) + '</b></div>' +
       '<div class="mute">' + esc(o.cn) + ' → ' + esc(o.pn) + '</div>' +
       '<div class="mute">Dibayar via ' + via + ' · diterima ' + (o.ta ? umur(o.ta) : "-") + '</div>' +
       '<div class="mute">📅 ' + esc(o.jadwal) + '</div>' +
-      (pw ? "" : '<div class="mute" style="margin-top:4px">⚠️ Dana ada di luar dompet: kembalikan manual ke pencari lebih dulu.</div>') +
+      (pw ? "" : gw
+        ? '<div class="mute" style="margin-top:4px">Refund otomatis berhasil untuk QRIS, e-wallet, dan kartu. Virtual Account tidak didukung: kembalikan manual lalu ketuk Tandai manual.</div>'
+        : '<div class="mute" style="margin-top:4px">⚠️ Dana ada di luar dompet: kembalikan manual ke pencari lebih dulu.</div>') +
       '<div class="row" style="margin-top:10px;justify-content:flex-start;gap:8px;flex-wrap:wrap">' + btn +
       '<button class="btn s o" onclick="openTrk(\'' + o.id + '\')">🧭 Lacak</button></div></div></div>';
   }
