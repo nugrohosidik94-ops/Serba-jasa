@@ -2,22 +2,6 @@
 <html lang="id"><head><meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <title>Serba Jasa</title>
- <script>
-(function(){
-  if(!("Notification" in window)||!navigator.serviceWorker)return;
-  var N=window.Notification;
-  function NS(title,opt){
-    opt=Object.assign({icon:"ikon-ungu-192.png",badge:"ikon-ungu-192.png"},opt||{});
-    navigator.serviceWorker.ready
-      .then(function(r){return r.showNotification(title,opt)})
-      .catch(function(e){console.error(e)});
-    this.close=function(){};
-  }
-  NS.requestPermission=function(){return N.requestPermission.apply(N,arguments)};
-  Object.defineProperty(NS,"permission",{get:function(){return N.permission}});
-  window.Notification=NS;
-})();
- </script>
  <script defer src="https://www.gstatic.com/firebasejs/10.12.2/firebase-messaging-compat.js"></script>
 <script defer src="notif.js"></script>
 <style>
@@ -402,7 +386,7 @@ try{await db.doc("users/"+U.uid).update({rek:[b,n,a].join(" | ")});EDR=false;ren
 async function simpanRek(){
 const b=$("#rb").value.trim(),n=$("#rn").value.trim(),a=$("#ra").value.trim();
 if(!b||n.length<5||!a){toast("Lengkapi bank, nomor rekening, dan atas nama");return}
-if(!namaMirip(a,UD.nama)){toast("Atas nama harus sesuai dengan nama KTP: "+UD.nama);return}
+if(!namaRekOk(a,UD.nama)){sheetBantuan("Nama rekening tidak sesuai KTP","Nama KTP dan nama rekening harus sama. Jika nama Anda memang berbeda (misalnya KTP lama atau salah ketik), hubungi Customer Service agar admin membantu memeriksa.","Halo CS, nama rekening saya ditolak sistem padahal rekening milik saya sendiri. Mohon dibantu diperiksa.");return}
 const up={rek:[b,n,a].join(" | ")};
 if(UD.rek)up.rt=firebase.firestore.FieldValue.serverTimestamp();
 try{await db.doc("users/"+U.uid).update(up);EDR=false;render();window.scrollTo(0,0);toast("Rekening tersimpan")}catch(e){toast(err(e))}}
@@ -946,7 +930,7 @@ return `<div class="hero2"><div style="font-size:13px;opacity:.9;position:relati
 <h3>Aktivitas terbaru</h3><div class="card"><div class="in">${ev.map(e=>`<div class="row" style="justify-content:flex-start;gap:10px;margin:6px 0"><span style="font-size:18px">${e[1]}</span><div style="min-width:0"><div>${esc(e[2])}</div><div class="mute">${ago(e[0])}</div></div></div>`).join("")||`<p class="mute">Belum ada aktivitas.</p>`}</div></div>`}
 let UF="",JK="",FP2="",QO="",LF="baru";
 function uList2(){const q=QU.toLowerCase(),a=UAL.filter(u=>((u.nama||"")+(u.email||"")).toLowerCase().includes(q)&&(!UF||(UF==="penyedia"&&u.penyedia==="disetujui")||(UF==="pencari"&&u.penyedia!=="disetujui"&&u.role!=="admin")||(UF==="blok"&&u.blok)||(UF==="ktp"&&u.ktp==="menunggu"))).sort((x,y)=>(y.at||0)-(x.at||0));
-return a.map(u=>`<div class="card"><div class="in"><div class="row" style="justify-content:flex-start;gap:12px"><div style="width:44px;height:44px;border-radius:50%;background:linear-gradient(135deg,#1643b3,#4775e8);color:#fff;display:grid;place-items:center;font-weight:800;flex:none">${esc((u.nama||"?").charAt(0).toUpperCase())}</div><div style="min-width:0;flex:1"><b>${esc(u.nama)}</b>${u.role==="admin"?` <span class="tag ok">Admin</span>`:""}<div class="mute" style="overflow:hidden;text-overflow:ellipsis">${esc(u.email)}</div></div></div><div style="margin-top:8px;display:flex;flex-wrap:wrap;gap:6px"><span class="tag ${u.ktp==="disetujui"?"ok":""}">KTP ${esc(u.ktp)}</span><span class="tag ${u.penyedia==="disetujui"?"ok":""}">Penyedia: ${esc(u.penyedia)}</span>${u.blok?`<span class="tag" style="background:#c0392b;color:#fff">Diblokir</span>`:""}</div><div class="mute" style="margin-top:6px">📱 ${esc(u.hp)} · Bergabung ${u.at?new Date(u.at).toLocaleDateString("id-ID"):"-"}</div>${u.role!=="admin"?`<div class="row" style="margin-top:10px;justify-content:flex-start;gap:8px">${u.penyedia==="disetujui"?`<button class="btn s o" onclick="S.prov='${esc(u.id)}';S.tab='pp';render()">Profil</button>`:""}<button class="btn s o" onclick="blokir('${esc(u.id)}',${u.blok?0:1})">${u.blok?"Buka blokir":"Blokir akun"}</button></div>`:""}</div></div>`).join("")||`<p class="mute">Tidak ada pengguna.</p>`}
+return a.map(u=>`<div class="card"><div class="in"><div class="row" style="justify-content:flex-start;gap:12px"><div style="width:44px;height:44px;border-radius:50%;background:linear-gradient(135deg,#1643b3,#4775e8);color:#fff;display:grid;place-items:center;font-weight:800;flex:none">${esc((u.nama||"?").charAt(0).toUpperCase())}</div><div style="min-width:0;flex:1"><b>${esc(u.nama)}</b>${u.role==="admin"?` <span class="tag ok">Admin</span>`:""}<div class="mute" style="overflow:hidden;text-overflow:ellipsis">${esc(u.email)}</div></div></div><div style="margin-top:8px;display:flex;flex-wrap:wrap;gap:6px"><span class="tag ${u.ktp==="disetujui"?"ok":""}">KTP ${esc(u.ktp)}</span><span class="tag ${u.penyedia==="disetujui"?"ok":""}">Penyedia: ${esc(u.penyedia)}</span>${u.blok?`<span class="tag" style="background:#c0392b;color:#fff">Diblokir</span>`:""}</div><div class="mute" style="margin-top:6px">📱 ${esc(u.hp)} · Bergabung ${u.at?new Date(u.at).toLocaleDateString("id-ID"):"-"}</div>${u.rek?`<div class="mute" style="margin-top:4px">Rekening a.n. ${esc((String(u.rek).split("|")[2]||"").trim())}${u.namaRek?" · diizinkan admin":""}</div>`:""}${u.role!=="admin"?`<div class="row" style="margin-top:10px;justify-content:flex-start;gap:8px">${u.penyedia==="disetujui"?`<button class="btn s o" onclick="S.prov='${esc(u.id)}';S.tab='pp';render()">Profil</button>`:""}<button class="btn s o" onclick="blokir('${esc(u.id)}',${u.blok?0:1})">${u.blok?"Buka blokir":"Blokir akun"}</button><button class="btn s o" onclick="koreksiNama('${esc(u.id)}')">Koreksi nama KTP</button><button class="btn s o" onclick="izinRek('${esc(u.id)}')">Izinkan nama rekening${u.namaRek?" ✓":""}</button></div>`:""}</div></div>`).join("")||`<p class="mute">Tidak ada pengguna.</p>`}
 function penggunaView2(){const c=fn=>UAL.filter(fn).length,ch=[["","Semua",UAL.length],["penyedia","Penyedia",c(u=>u.penyedia==="disetujui")],["pencari","Pencari",c(u=>u.penyedia!=="disetujui"&&u.role!=="admin")],["ktp","KTP menunggu",c(u=>u.ktp==="menunggu")],["blok","Diblokir",c(u=>u.blok)]];
 return `<h2>Pengguna</h2><input id="qu" placeholder="Cari nama atau email" value="${esc(QU)}" oninput="QU=this.value;$('#ul').innerHTML=uList2()"><div class="hs" style="margin:6px 0">${ch.map(x=>`<button class="chip ${UF===x[0]?"on":""}" onclick="UF='${x[0]}';render()">${x[1]} (${x[2]})</button>`).join("")}</div><div id="ul">${uList2()}</div>`}
 function penyediaView2(){const kt=UAL.filter(u=>u.ktp==="menunggu").length,pp=UAL.filter(u=>u.penyedia==="menunggu").length,pa=UAL.filter(u=>u.penyedia==="disetujui").length;
@@ -1567,7 +1551,7 @@ try{render()}catch(e){}
 window.simpanRek=async function(){
 const b=$("#rb").value.trim(),n=$("#rn").value.trim(),a=$("#ra").value.trim();
 if(!b||n.length<5||!a){toast("Lengkapi bank, nomor rekening, dan atas nama");return}
-if(!namaMirip(a,UD.nama)){toast("Atas nama harus sesuai dengan nama KTP: "+UD.nama);return}
+if(!namaRekOk(a,UD.nama)){sheetBantuan("Nama rekening tidak sesuai KTP","Nama KTP dan nama rekening harus sama. Jika nama Anda memang berbeda (misalnya KTP lama atau salah ketik), hubungi Customer Service agar admin membantu memeriksa.","Halo CS, nama rekening saya ditolak sistem padahal rekening milik saya sendiri. Mohon dibantu diperiksa.");return}
 if(!bankOkC(b)){toast("Penarikan hanya ke rekening bank. Pilih nama bank dari daftar.");return}
 if(_pinBusy)return;_pinBusy=true;try{const pin=await mintaPin("Konfirmasi perubahan rekening.");if(!pin)return;await panggilGw("/rekening",{rek:[b,n,a].join(" | "),pin});EDR=false;render();window.scrollTo(0,0);toast("Rekening tersimpan")}catch(e){pinErr(e)}finally{_pinBusy=false}};
 </script>
@@ -1757,10 +1741,10 @@ o.innerHTML='<div class="sheet"><h2 style="margin:0 0 6px">'+judul+'</h2><p clas
 o.onclick=function(e){if(e.target===o)o.remove()};
 document.body.appendChild(o)};
 const _namaN=s=>String(s||"").trim().toLowerCase().replace(/\s+/g," ");
-window.notifRek=function(a){sheetInfo("Nama rekening tidak sesuai KTP","Nama pemilik rekening harus sama dengan nama di KTP. Nama KTP: <b>"+esc(UD.nama)+"</b>. Nama rekening: <b>"+esc(a)+"</b>.")};
-function rekSama(){const p=String(UD&&UD.rek||"").split("|");return p.length>=3&&_namaN(p[2])===_namaN(UD.nama)}
+window.notifRek=function(a){sheetBantuan("Nama rekening tidak sesuai KTP","Nama KTP dan nama rekening harus sama. Periksa kembali nama pemilik rekening. Jika nama Anda memang berbeda (misalnya KTP lama atau salah ketik), hubungi Customer Service agar admin membantu memeriksa.","Halo CS, nama rekening saya ditolak sistem padahal rekening milik saya sendiri. Mohon dibantu diperiksa.")};
+function rekSama(){const p=String(UD&&UD.rek||"").split("|");return p.length>=3&&namaRekOk(p[2],UD.nama)}
 const _srek0=window.simpanRek;
-window.simpanRek=async function(){const a=($("#ra")||{}).value||"";if(a.trim()&&_namaN(a)!==_namaN(UD&&UD.nama)){notifRek(a.trim());return}return _srek0()};
+window.simpanRek=async function(){const a=($("#ra")||{}).value||"";if(a.trim()&&!namaRekOk(a,UD&&UD.nama)){notifRek(a.trim());return}return _srek0()};
 const _mc0=window.mintaCair;
 window.mintaCair=function(id){if(UD&&UD.rek&&!rekSama()){notifRek(String(UD.rek).split("|")[2]||"");return}return _mc0(id)};
 const _td0=window.tarikDompet;
@@ -1813,6 +1797,11 @@ const ja=a.join(""),jk=k.join("");if(_ed(ja,jk)<=Math.max(2,Math.floor(Math.max(
 const s=a.length<=k.length?a:k,l=a.length<=k.length?k:a,used=new Set();
 return s.every(p=>{const i=l.findIndex((q,j)=>!used.has(j)&&tk(p,q));if(i<0)return false;used.add(i);return true})}
 function namaKtp(t){const L=String(t||"").split(/\n/);for(let i=0;i<L.length;i++){const w=_nn(L[i]).split(" ");if(w.length>1&&_ed(w[0],"NAMA")<=1)return w.slice(1).join(" ")}return""}
+function namaRekOk(a,nm){return namaMirip(a,nm)||!!(typeof UD!=="undefined"&&UD&&UD.namaRek&&_nn(a)===_nn(UD.namaRek))}
+function sheetBantuan(judul,isi,pesan){let o=document.getElementById("hpsov");if(o)o.remove();o=document.createElement("div");o.id="hpsov";
+o.innerHTML='<div class="sheet"><h2 style="margin:0 0 6px">'+judul+'</h2><p class="mute" style="margin:0;line-height:1.5">'+isi+'</p><button class="btn y" style="margin-top:14px" id="hbCs">Hubungi Customer Service</button><button class="btn o" style="margin-top:8px" onclick="document.getElementById(\'hpsov\').remove()">Mengerti</button></div>';
+o.onclick=function(e){if(e.target===o)o.remove()};document.body.appendChild(o);
+document.getElementById("hbCs").onclick=function(){o.remove();CSX.open();CSX.t=pesan||"";const el=document.getElementById("cm");if(el)el.value=CSX.t}}
 function namaCocok(akun,t){const a=_nn(akun).split(" ").filter(Boolean);if(!a.length)return{ok:true,baca:""};
 const nl=namaKtp(t);
 if(nl)return{ok:namaMirip(akun,nl),baca:nl};
@@ -1829,13 +1818,16 @@ if(OCRP)await OCRP;
 if(OCRS.st!=="selesai")return true;
 const c=namaCocok(nama,OCRS.txt);
 if(c.ok)return true;
-sheetInfo("Pendaftaran gagal: nama tidak sesuai KTP","Nama akun harus sama dengan nama di KTP. Nama akun: <b>"+esc(nama)+"</b>."+(c.baca?" Nama yang terbaca di KTP: <b>"+esc(c.baca)+"</b>.":" Nama di foto KTP tidak terbaca sama dengan nama akun.")+" Nama akun harus sama dengan nama di KTP (selisih huruf kecil masih diterima). Perbaiki nama akun, atau unggah ulang foto KTP yang lebih jelas (terang, tidak silau, semua sisi terlihat).");
+(function(){let o=document.getElementById("hpsov");if(o)o.remove();o=document.createElement("div");o.id="hpsov";
+o.innerHTML='<div class="sheet"><h2 style="margin:0 0 6px">Pendaftaran gagal: nama tidak sesuai KTP</h2><p class="mute" style="margin:0;line-height:1.5">Nama akun dan nama KTP harus sama. Perbaiki nama akun, atau unggah ulang foto KTP yang lebih jelas (terang, tidak silau, semua sisi terlihat). Jika nama Anda sudah benar dan foto sudah jelas, Anda bisa mengirim tetap supaya admin memeriksa KTP secara manual.</p><button class="btn y" style="margin-top:14px" id="hbLewat">Kirim tetap, minta admin periksa</button><button class="btn o" style="margin-top:8px" onclick="document.getElementById(\'hpsov\').remove()">Perbaiki dulu</button></div>';
+o.onclick=function(e){if(e.target===o)o.remove()};document.body.appendChild(o);
+document.getElementById("hbLewat").onclick=function(){o.remove();window.__ocrLewat=true;const f=($("#an")||{}).value?window.daftar:window.lengkapiAkun;f()}})();
 toast("Gagal: nama harus sesuai dengan KTP");
 return false}
 const _dft1=window.daftar;
-window.daftar=async function(){const n=($("#an")||{}).value;if(n&&n.trim()&&!(await cekNamaKtp(n.trim())))return;return _dft1()};
+window.daftar=async function(){const n=($("#an")||{}).value;if(window.__ocrLewat){window.__ocrLewat=false;return _dft1()}if(n&&n.trim()&&!(await cekNamaKtp(n.trim())))return;return _dft1()};
 const _lk1=window.lengkapiAkun;
-window.lengkapiAkun=async function(){const n=($("#gn")||{}).value;if(n&&n.trim()&&!(await cekNamaKtp(n.trim())))return;return _lk1()};
+window.lengkapiAkun=async function(){const n=($("#gn")||{}).value;if(window.__ocrLewat){window.__ocrLewat=false;return _lk1()}if(n&&n.trim()&&!(await cekNamaKtp(n.trim())))return;return _lk1()};
 </script>
 <script>
 (function(){
@@ -2105,21 +2097,10 @@ window.pgData=function(){var d={akun:{uid:U.uid,email:U.email,nama:UD.nama,hp:UD
 window.pgUpd=async function(){try{if(window.caches){var ks=await caches.keys();await Promise.all(ks.map(function(k){return caches.delete(k)}))}if(navigator.serviceWorker){var rs=await navigator.serviceWorker.getRegistrations();rs.forEach(function(r){r.update()})}}catch(e){}toast(L("Memuat versi terbaru…","Loading latest version…"));setTimeout(function(){location.reload()},600)};
 window.pgCopy=function(){var t="SERBA JASA v"+VER;try{navigator.clipboard.writeText(t);toast(L("Info disalin ✓","Info copied ✓"))}catch(e){prompt("Salin:",t)}};
 window.pgFaq=function(v){v=v.toLowerCase();document.querySelectorAll(".pg-fq").forEach(function(d){d.style.display=d.textContent.toLowerCase().indexOf(v)>=0?"":"none"})};
-window.pgNotifTest=function(){beep();toast("🔔 "+L("Ini contoh notifikasi","This is a test notification"));if(window.Notification&&Notification.permission==="granted")tampilkanNotifikasi("SERBA JASA",{body:L("Notifikasi perangkat aktif ✓","Device notifications are on ✓")})};
+window.pgNotifTest=function(){beep();toast("🔔 "+L("Ini contoh notifikasi","This is a test notification"));if(window.Notification&&Notification.permission==="granted")new Notification("SERBA JASA",{body:L("Notifikasi perangkat aktif ✓","Device notifications are on ✓")})};
 window.pgNotifOpen=function(){NL=notifs();markSeen();go("notif")};
-async function tampilkanNotifikasi(title, opt) {
-  try {
-    if (!("Notification" in window) || Notification.permission !== "granted") return;
-    const reg = await navigator.serviceWorker.ready;
-    await reg.showNotification(title, Object.assign({
-      icon: "ikon-ungu-192.png",
-      badge: "ikon-ungu-192.png",
-      vibrate: [200, 100, 200]
-    }, opt || {}));
-  } catch (e) { console.error(e); }
-}
- function beep(){try{var c=new(window.AudioContext||window.webkitAudioContext)(),o=c.createOscillator(),g=c.createGain();o.frequency.value=880;g.gain.value=.08;o.connect(g);g.connect(c.destination);o.start();setTimeout(function(){o.stop();c.close()},180)}catch(e){}}
-var LASTN=null;function chkN(){if(!U||!UD)return;var n=notifs(),c=n.length;if(LASTN!==null&&c>LASTN){if(pref("sj_ns",1))beep();if(pref("sj_nd",0)&&window.Notification&&Notification.permission==="granted"&&document.hidden){var x=n[0];tampilkanNotifikasi("SERBA JASA",{body:String((x&&x[1])||L("Ada notifikasi baru","New notification")).slice(0,120)})}}LASTN=c}
+function beep(){try{var c=new(window.AudioContext||window.webkitAudioContext)(),o=c.createOscillator(),g=c.createGain();o.frequency.value=880;g.gain.value=.08;o.connect(g);g.connect(c.destination);o.start();setTimeout(function(){o.stop();c.close()},180)}catch(e){}}
+var LASTN=null;function chkN(){if(!U||!UD)return;var n=notifs(),c=n.length;if(LASTN!==null&&c>LASTN){if(pref("sj_ns",1))beep();if(pref("sj_nd",0)&&window.Notification&&Notification.permission==="granted"&&document.hidden){var x=n[0];new Notification("SERBA JASA",{body:String((x&&x[1])||L("Ada notifikasi baru","New notification")).slice(0,120)})}}LASTN=c}
 /* ---------- halaman ---------- */
  window.pgInfoX=function(){var e=document.querySelector(".pg-sh");if(e)e.remove()};
 window.pgInfo=function(){sheet("SERBA JASA",'<p style="text-align:center;margin:8px 0 16px">Versi '+VER+'</p><button class="btn y" onclick="pgInfoX()">Tutup</button>')};
@@ -2445,6 +2426,17 @@ window.pgEdit=function(k){
   return _pe(k);
 }}
 </script>
- <script src="patch-hapus-saldo.js"></script>
 
+<script>
+/* Admin: koreksi manual jika pencocokan nama otomatis keliru */
+window.koreksiNama=async function(id){try{const u=(UAL.find(x=>x.id===id))||{};
+const nm=prompt("Koreksi NAMA KTP pengguna.\nKetik nama persis seperti di foto KTP. Nama akun dan Nama KTP akan diganti dengan nama ini.",u.namaKtp||u.nama||"");
+if(nm===null)return;const n=nm.trim().replace(/\s+/g," ");if(n.length<3||n.length>60){toast("Nama harus 3 sampai 60 huruf");return}
+await db.doc("users/"+id).update({nama:n,namaKtp:n,namaKoreksi:U.uid,namaKoreksiAt:Date.now()});toast("Nama dikoreksi");render()}catch(e){toast(err(e))}};
+window.izinRek=async function(id){try{const u=(UAL.find(x=>x.id===id))||{};
+const cur=String(u.rek||"").split("|")[2]||u.namaRek||"";
+const nm=prompt("Izinkan nama pemilik rekening yang BERBEDA dari nama KTP (khusus pengguna ini).\nKetik nama persis seperti di buku tabungan. Kosongkan lalu OK untuk mencabut izin.",cur.trim());
+if(nm===null)return;const n=nm.trim().replace(/\s+/g," ");if(n&&(n.length<3||n.length>60)){toast("Nama harus 3 sampai 60 huruf");return}
+await db.doc("users/"+id).update({namaRek:n,namaRekOleh:U.uid,namaRekAt:Date.now()});toast(n?"Nama rekening diizinkan":"Izin dicabut");render()}catch(e){toast(err(e))}};
+</script>
 </body></html>
