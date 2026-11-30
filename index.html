@@ -417,13 +417,13 @@ let MP=null,MK={},NM=null,PIN=null,LV=null,lUn=null,WID=null,WK=null,WL=null,WLO
 const km=(a,b,c,d)=>{const r=x=>x*Math.PI/180,h=Math.sin(r(c-a)/2)**2+Math.cos(r(a))*Math.cos(r(c))*Math.sin(r(d-b)/2)**2;return 12742*Math.asin(Math.sqrt(h))};
 const fk=d=>d<1?Math.round(d*1000)+" m":d.toFixed(1).replace(".",",")+" km";
 const eta=d=>Math.max(1,Math.round(d/30*60));
-const ic=e=>L.divIcon({html:`<div style="font-size:28px;line-height:28px">${e}</div>`,className:"",iconSize:[28,28],iconAnchor:[14,26]});
+const ic=e=>L.divIcon({html:`<div style="width:36px;height:36px;line-height:32px;font-size:22px;text-align:center;border-radius:50%;background:#fff;border:3px solid #194ac8;box-shadow:0 2px 8px rgba(0,0,0,.45);box-sizing:border-box">${e}</div>`,className:"",iconSize:[36,36],iconAnchor:[18,18]});
 const ordO=id=>[...OM,...OI].find(x=>String(x.id)===String(id));
 function mapInit(){const box=$("#mp");if(MP){MP.remove();MP=null}MK={};
 if(typeof L==="undefined"){box.innerHTML='<p class="mute" style="padding:12px">Peta gagal dimuat. Periksa koneksi internet.</p>';return}
 const k=NM.kind,c=NM.c||[-7.48,110.22];MP=L.map(box).setView(c,NM.z||12);
 L.tileLayer("https://tile.openstreetmap.org/{z}/{x}/{y}.png",{maxZoom:19,attribution:"© OpenStreetMap"}).addTo(MP);
-if(k==="pick"){const set=(la,lo,fly)=>{PIN={la,lo};if(!MK.p){MK.p=L.marker([la,lo],{draggable:true,icon:ic("📍")}).addTo(MP);MK.p.on("dragend",e=>{const q=e.target.getLatLng();PIN={la:q.lat,lo:q.lng};pinTxt()})}else MK.p.setLatLng([la,lo]);if(fly)MP.setView([la,lo],16);pinTxt()};
+if(k==="pick"){const set=(la,lo,fly)=>{PIN={la,lo};if(!MK.p){MK.p=L.marker([la,lo],{draggable:true,icon:ic("📍")}).addTo(MP);MK.p.on("dragend",e=>{const q=e.target.getLatLng();PIN={la:q.lat,lo:q.lng};pinTxt()})}else MK.p.setLatLng([la,lo]);if(fly)MP.setView([la,lo],16);else if(!MP.getBounds().contains([la,lo]))MP.setView([la,lo],Math.max(MP.getZoom(),15));setTimeout(()=>{try{MP.invalidateSize()}catch(_){}},200);pinTxt()};
 MK.set=set;MP.on("click",e=>set(e.latlng.lat,e.latlng.lng,false));if(PIN)set(PIN.la,PIN.lo,false)}
 else if(k==="view")MK.j=L.marker(c,{icon:ic("🏠")}).addTo(MP);
 else if(k==="order"){const o=NM.o,j=NM.j;MK.s=L.marker([o.la,o.lo],{icon:ic("📍")}).addTo(MP);if(j&&j.la)MK.b=L.marker([j.la,j.lo],{icon:ic("🏠")}).addTo(MP);liveUpd();MP.fitBounds(L.featureGroup(Object.values(MK)).getBounds().pad(.3),{maxZoom:16})}
