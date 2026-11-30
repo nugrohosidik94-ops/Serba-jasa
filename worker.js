@@ -385,9 +385,9 @@ async function sapuHarian(env) {
   }
 }
 
-// ---------- Pembersihan chat: hapus chat pesanan yang sudah selesai/dibatalkan lebih dari 30 hari ----------
+// ---------- Pembersihan chat: hapus chat pesanan yang sudah selesai/dibatalkan lebih dari 7 hari ----------
 // Pesanan dan catatan keuangan TIDAK dihapus (dipertahankan untuk pembukuan). Dibatasi per hari agar muat batas subrequest Workers.
-const CHAT_UMUR = 30 * 86400000, CHAT_CEK = 15, CHAT_HAPUS = 8;
+const CHAT_UMUR = 7 * 86400000, CHAT_CEK = 15, CHAT_HAPUS = 8;
 const pesananFinal = (o) => o.st === "ditolak" || o.st === "dibatalkan" || (o.st === "selesai" && (o.cair === "saldo" || o.cair === "dicairkan"));
 async function bersihkanChat(env, now = Date.now()) {
   const cutoff = now - CHAT_UMUR;

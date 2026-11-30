@@ -2505,9 +2505,9 @@ window.tolakKtp=function(id){
    o.remove();SEL=null;LOADED=0;toast("KTP ditolak");render()}catch(e){toast(err(e))}}};
 </script>
 <script>
-/* ===== Riwayat pesanan dan chat disembunyikan otomatis setelah 30 hari (data keuangan tetap disimpan) ===== */
+/* ===== Riwayat pesanan dan chat disembunyikan otomatis setelah 7 hari (data keuangan tetap disimpan) ===== */
 (function(){
-var BULAN=30*86400000;
+var BULAN=7*86400000;
 var fin=function(o){return o.st==="ditolak"||o.st==="dibatalkan"||(o.st==="selesai"&&(o.cair==="saldo"||o.cair==="dicairkan"))};
 var waktu=function(o){return Math.max(o.tc||0,o.ts||0,o.ta||0,o.at||0)};
 var lama=function(o){var w=waktu(o);return fin(o)&&w>0&&Date.now()-w>BULAN};
@@ -2515,14 +2515,14 @@ var chatLama=function(c){if(!(c.at>0)||Date.now()-c.at<=BULAN)return false;
  if(String(c.id).indexOf("_")>=0)return true;
  var o=OM.concat(OI).find(function(x){return String(x.id)===String(c.id)});return !o||fin(o)};
 window.riwayatLama=lama;window.chatLama=chatLama;
-var cat='<p class="mute" style="margin:2px 0 10px">Riwayat pesanan yang sudah selesai disembunyikan setelah 30 hari.</p>';
+var cat='<p class="mute" style="margin:2px 0 10px">Riwayat pesanan yang sudah selesai disembunyikan setelah 7 hari.</p>';
 var dgn=function(fn){return function(){var a=OM,b=OI;OM=a.filter(function(o){return !lama(o)});OI=b.filter(function(o){return !lama(o)});
  try{var h=fn.apply(this,arguments);return typeof h==="string"&&h.indexOf("</h2>")>=0?h.replace("</h2>","</h2>"+cat):h}finally{OM=a;OI=b}}};
 if(typeof daftarO==="function")daftarO=dgn(daftarO);
 if(typeof pesananBaru==="function")pesananBaru=dgn(pesananBaru);
 if(typeof masukBaru==="function")masukBaru=dgn(masukBaru);
 if(typeof chatList==="function"){var _cl=chatList;chatList=function(){var a=CHc,b=CHp;CHc=a.filter(function(c){return !chatLama(c)});CHp=b.filter(function(c){return !chatLama(c)});
- try{var h=_cl.apply(this,arguments);return typeof h==="string"?h.replace("<h2>Chat</h2>",'<h2>Chat</h2><p class="mute" style="margin:2px 0 0">Chat yang sudah selesai dihapus otomatis setelah 30 hari.</p>'):h}finally{CHc=a;CHp=b}}}
+ try{var h=_cl.apply(this,arguments);return typeof h==="string"?h.replace("<h2>Chat</h2>",'<h2>Chat</h2><p class="mute" style="margin:2px 0 0">Chat yang sudah selesai dihapus otomatis setelah 7 hari.</p>'):h}finally{CHc=a;CHp=b}}}
 })();
 </script>
 </body></html>
