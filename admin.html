@@ -2152,4 +2152,5 @@ window.tolakKtp=function(id){
   try{await db.doc("users/"+id).update({ktp:"ditolak",ktpAlasan:teks.slice(0,200),ktpPerbaiki:ks});
    o.remove();SEL=null;LOADED=0;toast("KTP ditolak");render()}catch(e){toast(err(e))}}};
 </script>
+ <script src="patch-admin-fix.js"></script>
 </body></html>
