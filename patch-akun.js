@@ -25,6 +25,7 @@
           d = { ktp: "disetujui", nama: n, namaKtp: n, ktpAlasan: "" };
         } else d = { penyedia: "disetujui", penyediaAlasan: "" };
       } else {
+        if (t === "k" && typeof tolakKtp === "function") return tolakKtp(id);
         var r = prompt("Alasan penolakan (dilihat pengguna). Contoh: nama di KTP tidak sama dengan nama akun, foto buram");
         if (r === null) return;
         r = r.trim();

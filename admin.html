@@ -186,7 +186,7 @@ else if(d.ktp!=="ditolak")h+=`<p class="mute">Anda bisa menjadi penyedia jasa se
 return h+`<button class="btn o" style="margin-top:16px" onclick="auth.signOut()">Keluar</button>`}
 async function muat(){try{const a=await db.collection("users").where("ktp","==","menunggu").get(),b=await db.collection("users").where("penyedia","==","menunggu").get();PK=a.docs.map(d=>({id:d.id,...d.data()}));PP=b.docs.map(d=>({id:d.id,...d.data()}))}catch(e){toast(err(e))}render()}
 async function lihat(id){try{const s=await db.doc("kyc/"+id).get(),d=s.data();if(!d||!IMG.test(d.ktp)||!IMG.test(d.selfie)){toast("Foto tidak valid");return}SEL={id,ktp:d.ktp,selfie:d.selfie};render()}catch(e){toast(err(e))}}
-async function setuju(id,t,ok){try{let up;
+async function setuju(id,t,ok){try{let up;if(t==="k"&&!ok&&typeof tolakKtp==="function")return tolakKtp(id);
 if(t==="k"&&ok){const cur=((typeof UAL!=="undefined"&&UAL.find(x=>x.id===id))||{}).nama||"";
 const nm=prompt("Ketik NAMA PERSIS seperti di foto KTP.\n\nNama akun akan disamakan dengan nama ini lalu dikunci. Nama ini juga satu-satunya nama yang boleh dipakai sebagai atas nama rekening penarikan.",cur);
 if(nm===null)return;const n=nm.trim().replace(/\s+/g," ");if(n.length<3||n.length>60){toast("Nama KTP harus 3 sampai 60 huruf");return}
@@ -2130,5 +2130,26 @@ const cur=String(u.rek||"").split("|")[2]||u.namaRek||"";
 const nm=prompt("Izinkan nama pemilik rekening yang BERBEDA dari nama KTP (khusus pengguna ini).\nKetik nama persis seperti di buku tabungan. Kosongkan lalu OK untuk mencabut izin.",cur.trim());
 if(nm===null)return;const n=nm.trim().replace(/\s+/g," ");if(n&&(n.length<3||n.length>60)){toast("Nama harus 3 sampai 60 huruf");return}
 await db.doc("users/"+id).update({namaRek:n,namaRekOleh:U.uid,namaRekAt:Date.now()});toast(n?"Nama rekening diizinkan":"Izin dicabut");render()}catch(e){toast(err(e))}};
+</script>
+<script>
+/* ===== Tolak KTP dengan penanda bagian yang perlu diperbaiki (admin) ===== */
+window.tolakKtp=function(id){
+ var u=(typeof UAL!=="undefined"&&UAL.find(function(x){return x.id===id}))||{};
+ var o=document.getElementById("tlkov");if(o)o.remove();o=document.createElement("div");o.id="tlkov";
+ o.style.cssText="position:fixed;inset:0;background:rgba(10,20,45,.55);display:flex;align-items:flex-end;justify-content:center;z-index:99999";
+ var P=[["nama","Nama tidak sesuai KTP"],["ktp","Foto KTP buram atau tidak sesuai"],["selfie","Foto selfie tidak sesuai"],["hp","Nomor HP salah"]];
+ o.innerHTML='<div style="background:var(--card,#fff);color:var(--ink,#111);width:100%;max-width:480px;max-height:92vh;overflow:auto;border-radius:16px 16px 0 0;padding:20px;box-sizing:border-box"><h2 style="margin:0 0 4px">Tolak KTP</h2><p class="mute" style="margin:0 0 8px">'+esc(u.nama||"")+'. Centang bagian yang perlu diperbaiki pengguna.</p>'+
+ P.map(function(p){return '<label style="display:flex;gap:10px;align-items:center;padding:8px 0;border-bottom:1px solid var(--line,#ddd)"><input type="checkbox" data-k="'+p[0]+'" style="width:auto;margin:0"><span>'+p[1]+'</span></label>'}).join("")+
+ '<label class="mute" style="display:block;margin-top:10px">Catatan tambahan (opsional)</label><input id="tlk_cat" maxlength="100" placeholder="Contoh: foto terlalu gelap">'+
+ '<button class="btn y" id="tlk_go" style="margin-top:12px">Tolak dan kirim ke pengguna</button><button class="btn o" style="margin-top:8px" id="tlk_x">Batal</button></div>';
+ o.onclick=function(e){if(e.target===o)o.remove()};document.body.appendChild(o);
+ document.getElementById("tlk_x").onclick=function(){o.remove()};
+ document.getElementById("tlk_go").onclick=async function(){
+  var ks=[].slice.call(o.querySelectorAll("input[data-k]")).filter(function(c){return c.checked}).map(function(c){return c.dataset.k});
+  if(!ks.length){toast("Centang minimal satu bagian yang salah");return}
+  var teks=P.filter(function(p){return ks.indexOf(p[0])>=0}).map(function(p){return p[1]}).join(". ");
+  var cat=(document.getElementById("tlk_cat").value||"").trim();if(cat)teks+=". "+cat;
+  try{await db.doc("users/"+id).update({ktp:"ditolak",ktpAlasan:teks.slice(0,200),ktpPerbaiki:ks});
+   o.remove();SEL=null;LOADED=0;toast("KTP ditolak");render()}catch(e){toast(err(e))}}};
 </script>
 </body></html>
