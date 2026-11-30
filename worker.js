@@ -385,6 +385,36 @@ async function sapuHarian(env) {
   }
 }
 
+// ---------- Pembersihan chat: hapus chat pesanan yang sudah selesai/dibatalkan lebih dari 30 hari ----------
+// Pesanan dan catatan keuangan TIDAK dihapus (dipertahankan untuk pembukuan). Dibatasi per hari agar muat batas subrequest Workers.
+const CHAT_UMUR = 30 * 86400000, CHAT_CEK = 15, CHAT_HAPUS = 8;
+const pesananFinal = (o) => o.st === "ditolak" || o.st === "dibatalkan" || (o.st === "selesai" && (o.cair === "saldo" || o.cair === "dicairkan"));
+async function bersihkanChat(env, now = Date.now()) {
+  const cutoff = now - CHAT_UMUR;
+  const rows = await api(env, ":runQuery", {structuredQuery: {from: [{collectionId: "chats"}],
+    where: {fieldFilter: {field: {fieldPath: "at"}, op: "LESS_THAN", value: enc(cutoff)}}, limit: CHAT_CEK}});
+  let hapus = 0, n = 0;
+  for (const r of rows) {
+    if (!r.document || hapus >= CHAT_HAPUS) continue;
+    const id = idOf(r.document.name);
+    if (!/^[A-Za-z0-9_-]{1,128}$/.test(id)) continue;
+    try {
+      if (!id.includes("_")) { // chat pesanan: hanya jika pesanannya sudah final
+        const po = await getDoc(env, "pesanan/" + id);
+        if (po && !pesananFinal(po.data)) continue;
+      }
+      const ms = await api(env, "/chats/" + id + ":runQuery", {structuredQuery: {from: [{collectionId: "pesan"}], select: {fields: [{fieldPath: "__name__"}]}, limit: 450}});
+      const docs = ms.filter((x) => x.document).map((x) => x.document.name);
+      const writes = docs.map((nm) => ({delete: nm}));
+      const habis = docs.length < 450;
+      if (habis) writes.push({delete: `${root(env)}/chats/${id}`});
+      if (writes.length) await api(env, ":commit", {writes});
+      hapus++; n += docs.length;
+    } catch (e) { console.error("bersihChat", id, e); }
+  }
+  return {chat: hapus, pesan: n};
+}
+
 // ---------- POST /refund (khusus admin): kembalikan dana gateway ke pencari lewat Midtrans ----------
 async function refund(env, req) {
   if (!env.MIDTRANS_SERVER_KEY) throw new HttpErr(412, "Server Key Midtrans belum diatur.");
@@ -733,6 +763,8 @@ export default {
     }
   },
   async scheduled(event, env, ctx) {
-    ctx.waitUntil(event.cron === "0 20 * * *" ? sapuHarian(env) : lepasOtomatis(env));
+    ctx.waitUntil(event.cron === "0 20 * * *"
+      ? sapuHarian(env).catch((e) => console.error("sapuHarian", e)).then(() => bersihkanChat(env)).catch((e) => console.error("bersihkanChat", e))
+      : lepasOtomatis(env));
   },
 };
