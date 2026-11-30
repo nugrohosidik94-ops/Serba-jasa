@@ -3,7 +3,7 @@
 // dan verifikasi Firebase ID token. Hanya memakai WebCrypto bawaan Workers.
 
 class HttpErr extends Error {
-  constructor(status, msg) { super(msg); this.status = status; }
+  constructor(status, msg, field) { super(msg); this.status = status; this.field = field; }
 }
 
 const te = new TextEncoder();
@@ -534,6 +534,56 @@ async function pinReset(env, req) {
   return {ok: true};
 }
 
+// ---------- Pengecekan rekening ke bank (Midtrans Iris) ----------
+// Aktif hanya jika secret IRIS_KEY diisi. Tanpa IRIS_KEY, /rekening berjalan seperti sebelumnya (tanpa cek bank).
+// IRIS_BASE opsional; bila kosong mengikuti MIDTRANS_ENV (production atau sandbox).
+// Kode bank Iris: WAJIB dicocokkan dengan GET {IRIS_BASE}/api/v1/beneficiary_banks sebelum dipakai di produksi.
+const REK_LOCK_HARI = 7;          // rekening terkunci sekian hari setelah terverifikasi. 0 = tanpa jeda.
+const REK_WAJIB_KTP = false;      // true = rekening baru hanya boleh jika KTP sudah disetujui admin
+const IRIS_BANK = {
+  bca: "bca", bri: "bri", bni: "bni", mandiri: "mandiri", bsi: "bsi",
+  cimbniaga: "cimb", cimb: "cimb", permata: "permata", btn: "btn",
+  danamon: "danamon", jago: "jago", seabank: "seabank", mega: "mega",
+  maybank: "maybank", ocbcnisp: "ocbc", ocbc: "ocbc", panin: "panin",
+  btpn: "btpn", jenius: "btpn", dki: "dki",
+};
+const bankKey = (s) => String(s || "").toLowerCase().replace(/^bank\s+/, "").replace(/[^a-z0-9]/g, "");
+const GELAR_REK = new Set(["H", "HJ", "DR", "IR", "DRS", "DRA", "SE", "SH", "ST", "SPD", "SKOM", "MM", "MSI", "BAPAK", "IBU", "BPK", "MR", "MRS", "MS"]);
+const tokRek = (s) => _nn(s).split(" ").filter((t) => t && !GELAR_REK.has(t));
+// Nama di bank sering terpotong (maks ~20 huruf): cocokkan per kata dan izinkan awalan.
+function rkSama(a, b) {
+  const x = tokRek(a), y = tokRek(b);
+  if (!x.length || !y.length) return false;
+  const [s, l] = x.length <= y.length ? [x, y] : [y, x], pakai = new Set();
+  return s.every((p) => {
+    const i = l.findIndex((q, j) => !pakai.has(j) && (p === q || (p.length >= 3 && q.startsWith(p)) || (q.length >= 3 && p.startsWith(q))));
+    if (i < 0) return false;
+    pakai.add(i); return true;
+  });
+}
+async function cekRekeningBank(env, u, bank, nomor, nama) {
+  const kode = IRIS_BANK[bankKey(bank)];
+  if (!kode) throw new HttpErr(400, "Bank tidak didukung.", "bank");
+  if (!/^\d{6,20}$/.test(nomor)) throw new HttpErr(400, "Nomor rekening harus angka.", "nomor");
+  const irisBase = env.IRIS_BASE || (prod(env) ? "https://app.midtrans.com/iris" : "https://app.sandbox.midtrans.com/iris");
+  let r;
+  try {
+    r = await fetch(irisBase + "/api/v1/account_validation?bank=" + encodeURIComponent(kode) + "&account=" + encodeURIComponent(nomor),
+      {headers: {Authorization: "Basic " + btoa(env.IRIS_KEY + ":"), Accept: "application/json"}});
+  } catch (e) { console.error("Iris", e); throw new HttpErr(503, "Cek bank gangguan, coba lagi.", "layanan"); }
+  if (r.status === 401 || r.status === 403 || r.status === 429 || r.status >= 500) {
+    console.error("Iris status", r.status);
+    throw new HttpErr(503, "Cek bank gangguan, coba lagi.", "layanan");
+  }
+  const j = r.ok ? await r.json().catch(() => ({})) : {};
+  if (!r.ok || !j.account_name) throw new HttpErr(422, "Nomor rekening tidak ditemukan di " + bank + ".", "nomor");
+  const nb = String(j.account_name);
+  if (!rkSama(nama, nb)) throw new HttpErr(422, "Nama pemilik tidak cocok dengan bank.", "nama");
+  const ktp = u.namaKtp || u.nama || "";
+  if (u.role !== "admin" && !(rkSama(ktp, nb) || namaMirip(nb, ktp) || rkSama(u.namaRek, nb)))
+    throw new HttpErr(422, "Nama rekening bukan nama KTP Anda.", "nama");
+}
+
 // ---------- POST /rekening: simpan atau ganti rekening penarikan (wajib PIN) ----------
 async function rekening(env, req) {
   const uid = await authUid(env, req);
@@ -541,17 +591,36 @@ async function rekening(env, req) {
   const rek = String(b.rek || "").trim(), parts = rek.split("|");
   if (rek.length < 5 || rek.length > 150 || parts.length !== 3 || parts.some((x) => !x.trim()) || parts[1].trim().length < 5)
     throw new HttpErr(400, "Lengkapi bank, nomor, dan atas nama.");
-  if (!bankOk(parts[0])) throw new HttpErr(400, "Penarikan hanya ke rekening bank. Pilih nama bank dari daftar (e-wallet tidak didukung).");
+  if (!bankOk(parts[0])) throw new HttpErr(400, "Bank tidak didukung. E-wallet tidak bisa.", "bank");
   const u = await bacaUser(env, uid);
   // Atas nama rekening wajib sama dengan nama akun (nama KTP), seperti aturan Firestore sebelumnya (admin dikecualikan saat menyimpan).
   const namaSah = u.namaKtp || u.nama; // namaKtp diisi admin saat menyetujui KTP
   if (u.role !== "admin" && !(namaMirip(parts[2], namaSah) || sameRek(parts[2], u.namaRek)))
-    throw new HttpErr(400, "Nama KTP dan nama rekening harus sama.");
+    throw new HttpErr(400, "Nama KTP dan nama rekening harus sama.", "nama");
+  const now = Date.now();
+  // Rekening yang sudah terverifikasi terkunci beberapa hari.
+  if (u.rek && u.rekOk === true && u.rekKunciSampai > now)
+    throw new HttpErr(423, "Rekening terkunci sampai " + new Date(u.rekKunciSampai).toLocaleDateString("id-ID") + ".", "kunci");
+  if (REK_WAJIB_KTP && u.role !== "admin" && u.ktp !== "disetujui") throw new HttpErr(403, "KTP belum diverifikasi admin.", "ktp");
   await periksaPin(env, uid, b.pin);
-  // Penguncian 24 jam hanya jika rekening lama adalah rekening bank (migrasi dari e-wallet tidak dikunci).
-  const ganti = !!u.rek && u.rek !== rek && bankOk(String(u.rek).split("|")[0]);
+
+  const bankIn = parts[0].trim(), nomor = parts[1].replace(/[\s.\-]/g, ""), nama = parts[2].trim().replace(/\s+/g, " ");
+  const lama = String(u.rek || "").split("|");
+  let rekSimpan = rek, tulis = {}, ganti;
+  if (env.IRIS_KEY) {
+    await cekRekeningBank(env, u, bankIn, nomor, nama);
+    rekSimpan = [bankIn, nomor, nama].join(" | ");
+    tulis = {rekOk: true, rekVerifAt: now, rekKunciSampai: REK_LOCK_HARI > 0 ? now + REK_LOCK_HARI * 864e5 : 0};
+    // Verifikasi ulang rekening yang sama tidak memicu jeda penarikan 24 jam.
+    ganti = !!u.rek && bankOk(lama[0]) && (bankKey(lama[0]) !== bankKey(bankIn) || String(lama[1] || "").replace(/\D/g, "") !== nomor);
+  } else {
+    // Cek bank belum aktif: perilaku lama. Rekening yang berubah tidak boleh mewarisi tanda terverifikasi.
+    if (u.rek !== rek && u.rekOk) tulis = {rekOk: false, rekKunciSampai: 0};
+    // Penguncian 24 jam hanya jika rekening lama adalah rekening bank (migrasi dari e-wallet tidak dikunci).
+    ganti = !!u.rek && u.rek !== rek && bankOk(lama[0]);
+  }
   // Rekening lama sudah ada lalu diganti: tarik saldo dikunci 24 jam (rt), sama seperti aturan sebelumnya.
-  await updateDoc(env, "users/" + uid, {rek, ...(ganti ? {rt: new Date()} : {})});
+  await updateDoc(env, "users/" + uid, {rek: rekSimpan, ...tulis, ...(ganti ? {rt: new Date()} : {})});
   return {ok: true};
 }
 
@@ -569,6 +638,8 @@ async function tarik(env, req) {
   if (pr.length !== 3 || !(namaMirip(pr[2], u.namaKtp || u.nama || "") || sameRek(pr[2], u.namaRek)))
     throw new HttpErr(403, "Atas nama rekening harus sama dengan nama KTP. Perbaiki rekening Anda.");
   if (u.rt && Date.now() < u.rt + JEDA_REK) throw new HttpErr(403, "Rekening baru diganti. Penarikan bisa diajukan lagi sekitar " + Math.ceil((u.rt + JEDA_REK - Date.now()) / 3600000) + " jam lagi.");
+  // Opsional (variabel WAJIB_REK_OK = "1"): rekening lama yang belum dicek ke bank tidak bisa dipakai menarik saldo.
+  if (env.WAJIB_REK_OK === "1" && u.rekOk !== true) throw new HttpErr(403, "Rekening belum diverifikasi bank. Verifikasi dulu di bagian Rekening penarikan saldo.");
   await periksaPin(env, uid, b.pin);
   const tid = String(Date.now()) + Math.floor(Math.random() * 1000), mid = "t_" + tid, now = Date.now();
   let kurang = false;
@@ -656,7 +727,7 @@ export default {
       if (req.method === "GET" && url.pathname === "/") return reply("Serba Jasa pay: aktif", 200);
       return reply({error: "Tidak ditemukan"}, 404, cors);
     } catch (e) {
-      if (e instanceof HttpErr) return reply({error: e.message}, e.status, cors);
+      if (e instanceof HttpErr) return reply({error: e.message, ...(e.field ? {field: e.field} : {})}, e.status, cors);
       console.error(url.pathname, e);
       return reply(url.pathname === "/webhook" ? "error" : {error: "Server pembayaran error."}, 500, cors);
     }
