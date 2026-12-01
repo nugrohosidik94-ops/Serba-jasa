@@ -89,6 +89,13 @@
   '.sps-bar u{display:block;height:100%;width:0;background:#ffc400;border-radius:5px;animation:spsBar 3.4s ease-out forwards}' +
   '@keyframes spsBar{to{width:92%}}' +
   '#sps.sps-done .sps-bar u{width:100%;animation:none;transition:width .3s}' +
+  '.sps-cta{display:none;width:100%;max-width:340px;margin:0 auto;padding-bottom:6px;flex-direction:column;gap:10px}' +
+  '#sps.sps-ready .sps-ld{display:none}' +
+  '#sps.sps-ready .sps-cta{display:flex;animation:spsUp .6s cubic-bezier(.2,1,.3,1) both}' +
+  '.sps-cta button{width:100%;border:0;border-radius:99px;padding:15px 16px;font:800 17px system-ui,-apple-system,"Segoe UI",Roboto,sans-serif;cursor:pointer;-webkit-tap-highlight-color:transparent}' +
+  '.sps-b1{background:#ffc400;color:#0a2fa0;box-shadow:0 8px 20px rgba(0,0,0,.25)}' +
+  '.sps-b2{background:rgba(255,255,255,.14);color:#fff;border:2px solid #fff!important}' +
+  '.sps-cta button:active{transform:scale(.97)}' +
   '@media (prefers-reduced-motion:reduce){#sps *{animation-duration:.01s!important;animation-delay:0s!important}}';
 
   var LOGO_SVG = '<svg viewBox="0 0 100 100" fill="none"><path d="M18 52 50 24l32 28" stroke="#0a2fa0" stroke-width="7" stroke-linecap="round" stroke-linejoin="round"/><path d="M26 50v30h48V50" stroke="#0a2fa0" stroke-width="7" stroke-linejoin="round"/><circle cx="50" cy="52" r="10" fill="#ffc400"/><path d="M44 58l12-12" stroke="#0a2fa0" stroke-width="5" stroke-linecap="round"/></svg>';
@@ -128,7 +135,10 @@
         '<div class="sps-f"><svg viewBox="0 0 24 24" fill="#2b6cf0"><path d="M12 2a7 7 0 0 0-7 7c0 5 7 13 7 13s7-8 7-13a7 7 0 0 0-7-7z"/><circle cx="12" cy="9" r="2.6" fill="#fff"/></svg>Jangkauan<br>Luas</div>' +
         '<div class="sps-f"><svg viewBox="0 0 24 24" fill="#1b3b9a"><path d="M2 11l5-4 5 2 5-2 5 4-5 6-3-1-2 2-3-2-4 1z"/></svg>Dukungan<br>Penuh</div>' +
       '</div>' +
-      '<div class="sps-load"><div class="sps-ring"></div><b>Memuat aplikasi<i>.</i><i>.</i><i>.</i></b><em>Mohon tunggu sebentar</em><div class="sps-bar"><u></u></div></div>' +
+      '<div class="sps-load">' +
+        '<div class="sps-ld"><div class="sps-ring"></div><b>Memuat aplikasi<i>.</i><i>.</i><i>.</i></b><em>Mohon tunggu sebentar</em><div class="sps-bar"><u></u></div></div>' +
+        '<div class="sps-cta"><button type="button" class="sps-b1" id="spsMasuk">Masuk</button><button type="button" class="sps-b2" id="spsDaftar">Daftar Akun</button></div>' +
+      '</div>' +
     '</div>' +
   '</div>';
 
@@ -167,10 +177,29 @@
       setTimeout(function () { if (el.parentNode) el.parentNode.removeChild(el); }, 800);
     }, 300);
   }
+  function loggedIn() {
+    try { return typeof U !== "undefined" && !!U; } catch (e) { return false; }
+  }
+  var cta = false;
+  function go(mode) {
+    try { if (typeof ganti === "function") ganti(mode); } catch (e) { console.error(e); }
+    close();
+  }
+  function showCta() {
+    if (cta) return;
+    cta = true;
+    el.classList.add("sps-ready");
+    document.getElementById("spsMasuk").addEventListener("click", function () { go("masuk"); });
+    document.getElementById("spsDaftar").addEventListener("click", function () { go("daftar"); });
+  }
   function check() {
-    if (closed) return;
+    if (closed || cta) return;
     var age = Date.now() - start;
-    if (age >= MAX_MS || (loaded && age >= MIN_MS && appReady())) close();
+    if (age >= MAX_MS) { close(); return; }
+    if (loaded && age >= MIN_MS && appReady()) {
+      /* sudah login atau portal admin: langsung masuk. Belum login: tampilkan tombol Masuk / Daftar Akun */
+      if (loggedIn() || window.SJ_ADMIN) close(); else showCta();
+    }
   }
   if (document.readyState === "complete") loaded = true;
   else window.addEventListener("load", function () { loaded = true; });
