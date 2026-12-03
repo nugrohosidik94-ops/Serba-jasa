@@ -162,7 +162,7 @@ async function runTx(env, fn) {
 // ---------- Verifikasi Firebase ID token ----------
 let jwks = {keys: [], exp: 0};
 
-async function verifyIdToken(env, token) {
+async function verifyIdTokenClaims(env, token) {
   const parts = String(token || "").split(".");
   if (parts.length !== 3) throw new HttpErr(401, "Masuk dulu.");
   let head, claim;
@@ -183,7 +183,7 @@ async function verifyIdToken(env, token) {
   const now = Math.floor(Date.now() / 1000);
   if (!ok || claim.aud !== env.FIREBASE_PROJECT || claim.iss !== "https://securetoken.google.com/" + env.FIREBASE_PROJECT
     || !claim.sub || claim.exp < now || claim.iat > now + 300) throw new HttpErr(401, "Sesi tidak valid, masuk ulang.");
-  return claim.sub;
+  return claim;
 }
 
 // ================= Logika pembayaran =================
@@ -415,13 +415,33 @@ async function bersihkanChat(env, now = Date.now()) {
   return {chat: hapus, pesan: n};
 }
 
+// ---------- Keamanan akun admin ----------
+// Lapisan server untuk aksi khusus admin. Admin harus: (1) role admin di Firestore dan tidak diblokir,
+// (2) UID ada di daftar ADMIN_UIDS bila secret itu diisi, (3) email terverifikasi,
+// (4) masuk dengan Google bila ADMIN_WAJIB_GOOGLE = "1" (2FA akun Google ikut berlaku),
+// (5) untuk aksi sensitif, login harus baru (maks 1 jam). Setiap aksi dicatat di koleksi auditadmin.
+const verifyIdToken = async (env, token) => (await verifyIdTokenClaims(env, token)).sub;
+async function cekAdmin(env, req, sensitif) {
+  const m = /^Bearer (.+)$/.exec(req.headers.get("Authorization") || "");
+  const c = await verifyIdTokenClaims(env, m && m[1]);
+  const uid = c.sub;
+  const u = ((await getDoc(env, "users/" + uid)) || {}).data || {};
+  if (u.role !== "admin" || u.blok) throw new HttpErr(403, "Khusus admin.");
+  const ids = String(env.ADMIN_UIDS || "").split(",").map((x) => x.trim()).filter(Boolean);
+  if (ids.length && !ids.includes(uid)) throw new HttpErr(403, "Khusus admin.");
+  if (c.email_verified !== true) throw new HttpErr(403, "Email admin belum terverifikasi.");
+  if (env.ADMIN_WAJIB_GOOGLE === "1" && !(c.firebase && c.firebase.sign_in_provider === "google.com"))
+    throw new HttpErr(403, "Admin wajib masuk dengan Google.");
+  if (sensitif && !(c.auth_time && Date.now() / 1000 - c.auth_time < 3600))
+    throw new HttpErr(401, "Sesi admin sudah lama. Keluar lalu masuk lagi untuk aksi ini.");
+  try { await setDoc(env, "auditadmin/" + Date.now() + "_" + uid.slice(0, 6), {admin: uid, aksi: new URL(req.url).pathname, at: Date.now()}); } catch (e) { console.error("audit", e); }
+  return uid;
+}
+
 // ---------- POST /refund (khusus admin): kembalikan dana gateway ke pencari lewat Midtrans ----------
 async function refund(env, req) {
   if (!env.MIDTRANS_SERVER_KEY) throw new HttpErr(412, "Server Key Midtrans belum diatur.");
-  const m = /^Bearer (.+)$/.exec(req.headers.get("Authorization") || "");
-  const uid = await verifyIdToken(env, m && m[1]);
-  const au = ((await getDoc(env, "users/" + uid)) || {}).data || {};
-  if (au.role !== "admin") throw new HttpErr(403, "Khusus admin.");
+  const uid = await cekAdmin(env, req, true);
   const body = await req.json().catch(() => ({}));
   const oid = String(body.oid || "");
   if (!/^[A-Za-z0-9_-]{1,60}$/.test(oid)) throw new HttpErr(400, "ID pesanan tidak valid.");
@@ -553,9 +573,7 @@ async function pinUbah(env, req) {
 }
 // Admin: hapus PIN pengguna yang lupa (pengguna lalu membuat PIN baru).
 async function pinReset(env, req) {
-  const uid = await authUid(env, req);
-  const a = ((await getDoc(env, "users/" + uid)) || {}).data;
-  if (!a || a.role !== "admin") throw new HttpErr(403, "Khusus admin.");
+  const uid = await cekAdmin(env, req, true);
   const b = await req.json().catch(() => ({}));
   const target = String(b.uid || "");
   if (!/^[A-Za-z0-9_-]{1,128}$/.test(target)) throw new HttpErr(400, "ID pengguna tidak valid.");
