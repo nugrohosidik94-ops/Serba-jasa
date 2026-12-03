@@ -417,9 +417,11 @@ async function bersihkanChat(env, now = Date.now()) {
 
 // ---------- Keamanan akun admin ----------
 // Lapisan server untuk aksi khusus admin. Admin harus: (1) role admin di Firestore dan tidak diblokir,
-// (2) UID ada di daftar ADMIN_UIDS bila secret itu diisi, (3) email terverifikasi,
-// (4) masuk dengan Google bila ADMIN_WAJIB_GOOGLE = "1" (2FA akun Google ikut berlaku),
-// (5) untuk aksi sensitif, login harus baru (maks 1 jam). Setiap aksi dicatat di koleksi auditadmin.
+// (2) UID ada di daftar ADMIN_UIDS (WAJIB: bila secret kosong, semua admin ditolak),
+// (3) email terverifikasi, (4) masuk dengan Google bila ADMIN_WAJIB_GOOGLE = "1",
+// (5) memakai verifikasi 2 langkah bila ADMIN_WAJIB_MFA = "1", (6) claim admin bila ADMIN_WAJIB_CLAIM = "1",
+// (7) untuk aksi sensitif, login harus baru (maks 15 menit). Setiap aksi sensitif dicatat di koleksi auditadmin;
+// bila pencatatan gagal, aksi dibatalkan.
 const verifyIdToken = async (env, token) => (await verifyIdTokenClaims(env, token)).sub;
 async function cekAdmin(env, req, sensitif) {
   const m = /^Bearer (.+)$/.exec(req.headers.get("Authorization") || "");
@@ -428,13 +430,21 @@ async function cekAdmin(env, req, sensitif) {
   const u = ((await getDoc(env, "users/" + uid)) || {}).data || {};
   if (u.role !== "admin" || u.blok) throw new HttpErr(403, "Khusus admin.");
   const ids = String(env.ADMIN_UIDS || "").split(",").map((x) => x.trim()).filter(Boolean);
-  if (ids.length && !ids.includes(uid)) throw new HttpErr(403, "Khusus admin.");
+  if (!ids.length || !ids.includes(uid)) throw new HttpErr(403, "Khusus admin.");
   if (c.email_verified !== true) throw new HttpErr(403, "Email admin belum terverifikasi.");
   if (env.ADMIN_WAJIB_GOOGLE === "1" && !(c.firebase && c.firebase.sign_in_provider === "google.com"))
     throw new HttpErr(403, "Admin wajib masuk dengan Google.");
-  if (sensitif && !(c.auth_time && Date.now() / 1000 - c.auth_time < 3600))
+  if (env.ADMIN_WAJIB_MFA === "1" && !(c.firebase && c.firebase.sign_in_second_factor))
+    throw new HttpErr(403, "Admin wajib memakai verifikasi 2 langkah.");
+  if (env.ADMIN_WAJIB_CLAIM === "1" && c.admin !== true) throw new HttpErr(403, "Khusus admin.");
+  if (sensitif && !(c.auth_time && Date.now() / 1000 - c.auth_time < 900))
     throw new HttpErr(401, "Sesi admin sudah lama. Keluar lalu masuk lagi untuk aksi ini.");
-  try { await setDoc(env, "auditadmin/" + Date.now() + "_" + uid.slice(0, 6), {admin: uid, aksi: new URL(req.url).pathname, at: Date.now()}); } catch (e) { console.error("audit", e); }
+  try {
+    await setDoc(env, "auditadmin/" + Date.now() + "_" + uid.slice(0, 6), {admin: uid, aksi: new URL(req.url).pathname, ip: req.headers.get("CF-Connecting-IP") || "", at: Date.now()});
+  } catch (e) {
+    console.error("audit", e);
+    if (sensitif) throw new HttpErr(503, "Pencatatan audit gagal. Coba lagi.");
+  }
   return uid;
 }
 
@@ -764,7 +774,7 @@ export default {
     try {
       if (req.method === "POST" && url.pathname === "/buat-transaksi") return reply(await buat(env, req), 200, cors);
       if (req.method === "POST" && url.pathname === "/webhook") return await webhook(env, req);
-            if (req.method === "POST" && url.pathname === "/refund") return reply(await refund(env, req), 200, cors);
+      if (req.method === "POST" && url.pathname === "/refund") return reply(await refund(env, req), 200, cors);
       if (req.method === "POST" && url.pathname === "/pin/status") return reply(await pinStatus(env, req), 200, cors);
       if (req.method === "POST" && url.pathname === "/pin/atur") return reply(await pinAtur(env, req), 200, cors);
       if (req.method === "POST" && url.pathname === "/pin/ubah") return reply(await pinUbah(env, req), 200, cors);

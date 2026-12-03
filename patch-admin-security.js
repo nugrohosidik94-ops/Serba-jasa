@@ -1,41 +1,15 @@
-/* patch-admin-security.js
-   Pasang di admin.html SETELAH patch-admin-fix.js:
-   <script src="patch-admin-security.js"></script>
-   Hanya aktif di portal admin (window.SJ_ADMIN). */
+/* patch-admin-security.js  (versi 2)
+   Urutan di admin.html: patch-admin-fix.js, patch-admin-security.js, admin-sesi.js, patch-biaya-tarik.js
+   Hanya aktif di portal admin (window.SJ_ADMIN).
+   Fungsi: login ulang (step-up) sebelum aksi sensitif + catatan audit.
+   Penjaga sebenarnya ada di firestore.rules (recent()) dan worker.js; berkas ini membuat admin diminta
+   login ulang SEBELUM aksi ditolak server. Timer tidak aktif ada di admin-sesi.js. */
 (function () {
   if (!window.SJ_ADMIN) return;
-  var IDLE_MENIT = 15;   // otomatis keluar jika tidak aktif
-  var STEPUP_MENIT = 10; // aksi uang wajib login ulang jika login lebih lama dari ini
+  var STEPUP_MENIT = 10;  // harus lebih kecil dari batas rules (15 menit)
   var SANDI_MIN = 12;
+  var sibuk = false;
 
-  /* 1. Sesi hanya hidup selama tab terbuka */
-  auth.setPersistence(firebase.auth.Auth.Persistence.SESSION).catch(function () {});
-
-  /* 2. Timeout tidak aktif */
-  var tm;
-  function reset() {
-    clearTimeout(tm);
-    tm = setTimeout(function () {
-      if (auth.currentUser) { auth.signOut(); toastL("🔒 Sesi berakhir karena tidak aktif " + IDLE_MENIT + " menit."); }
-    }, IDLE_MENIT * 60000);
-  }
-  ["click", "keydown", "touchstart", "scroll"].forEach(function (e) {
-    addEventListener(e, reset, { passive: true, capture: true });
-  });
-  reset();
-
-  /* 3. Peringatan jika claim admin belum aktif (rules baru akan menolak semua aksi) */
-  auth.onAuthStateChanged(function (u) {
-    if (!u) return;
-    u.getIdTokenResult(true).then(function (t) {
-      setTimeout(function () {
-        if (UD && UD.role === "admin" && t.claims.admin !== true)
-          toastL("⚠️ Claim admin belum aktif di akun ini. Jalankan set-admin-claim.js lalu keluar-masuk lagi.");
-      }, 3000);
-    }).catch(function () {});
-  });
-
-  /* 4. Modal sandi (type=password, bukan prompt) */
   function mintaSandi() {
     return new Promise(function (res) {
       var o = document.createElement("div");
@@ -50,53 +24,70 @@
     });
   }
 
-  /* 5. Step-up: login ulang sebelum aksi kritis */
+  /* Login ulang bila login terakhir lebih lama dari STEPUP_MENIT. Mendukung akun sandi dan akun Google. */
   async function segar() {
     var u = auth.currentUser;
     if (!u) return false;
     var t = await u.getIdTokenResult();
     if (Date.now() - Date.parse(t.authTime) < STEPUP_MENIT * 60000) return true;
-    /* Pengguna ber-MFA tidak bisa verifikasi ulang dengan sandi saja: arahkan ke halaman login (patch-admin-mfa.js) */
     if (window.sjMfaUser && window.sjStepup) { window.sjStepup(null); return false; }
-    var pw = await mintaSandi();
-    if (!pw) return false;
+    var adaSandi = (u.providerData || []).some(function (p) { return p.providerId === "password"; });
+    var adaGoogle = (u.providerData || []).some(function (p) { return p.providerId === "google.com"; });
     try {
-      await u.reauthenticateWithCredential(firebase.auth.EmailAuthProvider.credential(u.email, pw));
+      if (adaSandi) {
+        var pw = await mintaSandi();
+        if (!pw) return false;
+        await u.reauthenticateWithCredential(firebase.auth.EmailAuthProvider.credential(u.email, pw));
+      } else if (adaGoogle) {
+        await u.reauthenticateWithPopup(new firebase.auth.GoogleAuthProvider());
+      } else { toast("Keluar lalu masuk lagi untuk aksi ini"); return false; }
       await u.getIdToken(true);
       return true;
     } catch (e) {
       if (e.code === "auth/multi-factor-auth-required" && window.sjStepup) { window.sjStepup(null); return false; }
-      toast(e.code === "auth/too-many-requests" ? "Terlalu banyak percobaan, coba lagi nanti" : "Sandi salah");
+      if (e.code === "auth/popup-closed-by-user" || e.code === "auth/cancelled-popup-request") return false;
+      toast(e.code === "auth/too-many-requests" ? "Terlalu banyak percobaan, coba lagi nanti" : "Verifikasi gagal. Periksa sandi Anda");
       return false;
     }
   }
 
-  /* 6. Bungkus semua aksi sensitif: step-up + audit */
-  // Aksi uang sudah dipindah ke Worker (patch-admin-worker.js). Sisanya masih langsung ke Firestore.
-  var KRITIS = ["blokir", "cabut", "setuju", "koreksiNama", "izinRek", "hapusUlasan", "hapus"];
-  KRITIS.forEach(function (n) {
-    var f = window[n];
-    if (typeof f !== "function") return;
-    window[n] = async function () {
-      var a = arguments;
-      if (!(await segar())) return;
-      try {
-        await db.collection("auditklien").add({
-          uid: auth.currentUser.uid, aksi: n,
-          ref: String(a[0] == null ? "" : a[0]).slice(0, 60), at: Date.now()
-        });
-      } catch (e) { /* jangan blokir aksi jika audit gagal; rules akan menolak jika bukan admin */ }
-      return f.apply(this, a);
-    };
-  });
+  /* Aksi yang memindahkan uang atau mengubah data sensitif (sama dengan yang diminta recent() di firestore.rules) */
+  var KRITIS = ["blokir", "cabut", "setuju", "tolakKtp", "koreksiNama", "izinRek", "hapusUlasan", "hapus",
+    "bayarOk", "isiOk", "teruskan", "teruskanSemua", "cairOk", "tarikKirim", "simpanCfg", "tarikKomisi", "toggleDw", "rfSetuju"];
 
-  /* 7. Sandi admin minimal 12 karakter saat ubah sandi */
-  var _ss = window.simpanSandi;
-  if (typeof _ss === "function") {
-    window.simpanSandi = function () {
-      var b = document.getElementById("pw2");
-      if (b && b.value.length < SANDI_MIN) { toast("Sandi admin minimal " + SANDI_MIN + " karakter"); return; }
-      return _ss.apply(this, arguments);
-    };
+  function pasang() {
+    KRITIS.forEach(function (n) {
+      var f = window[n];
+      if (typeof f !== "function" || f.__sj) return;
+      var w = async function () {
+        var a = arguments;
+        if (sibuk) return;
+        sibuk = true;
+        try {
+          if (!(await segar())) return;
+          try {
+            await db.collection("auditklien").add({
+              uid: auth.currentUser.uid, aksi: n,
+              ref: String(a[0] == null ? "" : a[0]).slice(0, 60), at: Date.now()
+            });
+          } catch (e) { /* audit klien hanya pelengkap; audit utama ditulis Worker */ }
+        } finally { sibuk = false; }
+        return f.apply(this, a);
+      };
+      w.__sj = 1;
+      window[n] = w;
+    });
+    /* Sandi admin minimal 12 karakter */
+    var _ss = window.simpanSandi;
+    if (typeof _ss === "function" && !_ss.__sj) {
+      var w2 = function () {
+        var b = document.getElementById("pw2");
+        if (b && b.value.length < SANDI_MIN) { toast("Sandi admin minimal " + SANDI_MIN + " karakter"); return; }
+        return _ss.apply(this, arguments);
+      };
+      w2.__sj = 1; window.simpanSandi = w2;
+    }
   }
+  /* Dipasang setelah SEMUA skrip selesai dimuat, supaya tidak tertimpa patch-biaya-tarik.js dan lainnya */
+  if (document.readyState === "complete") pasang(); else addEventListener("load", pasang);
 })();
