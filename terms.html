@@ -14,10 +14,14 @@ h1{font-size:24px;margin:16px 0 4px}h2{font-size:18px;margin:26px 0 6px}
 p,li{font-size:15px}.mute{color:var(--mute);font-size:13px}
 a{color:#2b7a8c}
 .box{background:var(--card);border:1px solid var(--line);border-radius:14px;padding:12px 16px;margin:12px 0}
+.tbl{overflow-x:auto;margin:10px 0}
+table{border-collapse:collapse;width:100%;min-width:480px;background:var(--card)}
+th,td{border:1px solid var(--line);padding:8px 10px;font-size:14px;text-align:left;vertical-align:top}
+th{background:rgba(11,71,194,.12)}
 footer{text-align:center;padding:16px;font-size:13px;color:var(--mute)}
 header{background:#0B47C2}</style></head><body>
 <header><b>SERBA JASA</b></header><main>
-<h1>Syarat Layanan</h1><p class="mute">Terakhir diperbarui: 25 November 2026</p>
+<h1>Syarat Layanan</h1><p class="mute">Terakhir diperbarui: 3 Desember 2026</p>
 <p>Dengan memakai aplikasi SERBA JASA, Anda menyetujui syarat berikut.</p>
 <h2>1. Peran SERBA JASA</h2>
 <p>SERBA JASA adalah platform perantara yang mempertemukan pencari jasa dengan penyedia jasa. Penyedia jasa adalah pihak mandiri; pekerjaan dilakukan dan menjadi tanggung jawab penyedia kepada pemesan.</p>
@@ -36,21 +40,38 @@ header{background:#0B47C2}</style></head><body>
 <ul>
 <li>Setelah pesanan diterima, pemesan mentransfer biaya jasa ke rekening SERBA JASA dan mengunggah bukti transfer. Admin memeriksa pembayaran sebelum pekerjaan dimulai.</li>
 <li>Setelah pembayaran dikonfirmasi admin, dana ditahan oleh SERBA JASA dan diteruskan ke saldo penyedia hanya setelah penyedia menyelesaikan pekerjaan dan mengirim bukti laporan foto.</li>
-<li>Setelah pekerjaan selesai dan penyedia mengirim foto laporan selesai, penyedia dapat mengajukan pencairan. Dana diteruskan ke rekening penyedia setelah dikurangi komisi SERBA JASA.</li>
+<li>Dana pesanan diteruskan ke dompet penyedia setelah dikurangi komisi SERBA JASA.</li>
 <li>Besaran komisi diinformasikan di aplikasi dan dapat berubah untuk pesanan berikutnya.</li>
 <li>Pembayaran dapat dilakukan lewat QRIS atau transfer ke rekening SERBA JASA. SERBA JASA tidak menambah biaya apa pun bagi pembayar; biaya dari bank atau e-wallet pembayar, bila ada, mengikuti ketentuan penyedia layanan tersebut.</li>
-<li>Dana dicairkan penuh sebesar saldo penyedia setelah komisi, tanpa potongan biaya transfer bank dari SERBA JASA.</li>
-<li>Setelah penyedia mengirim foto laporan selesai, pencari mengonfirmasi bahwa pekerjaan sudah beres. Pencairan dapat diajukan setelah konfirmasi tersebut, atau otomatis 48 jam setelah laporan bila pencari tidak merespons. Admin dapat menahan pencairan bila ada laporan masalah.</li>
-<li>Setelah pekerjaan dikonfirmasi, admin meneruskan dana ke dompet penyedia di aplikasi. Penyedia dapat menarik saldo dompet ke rekening pribadinya, dan dana dikirim penuh tanpa potongan biaya transfer bank dari SERBA JASA (penarikan minimal Rp10.000).</li>
-<li>Pengguna dapat mengisi saldo dompet dan memakainya untuk membayar pesanan, atau membayar lewat QRIS atau transfer dari rekening pribadi. Saldo dompet yang belum terpakai dapat ditarik ke rekening pribadi pengguna.</li>
+<li>Setelah penyedia mengirim foto laporan selesai, pencari mengonfirmasi bahwa pekerjaan sudah beres. Dana diteruskan ke dompet penyedia setelah konfirmasi tersebut, atau otomatis 48 jam setelah laporan bila pencari tidak merespons dan tidak ada keluhan. Admin dapat menahan pencairan bila ada laporan masalah.</li>
+<li>Penyedia dapat menarik saldo dompet ke rekening bank pribadinya atas nama yang sama dengan KTP (penarikan minimal Rp10.000).</li>
+<li><b>Biaya penarikan:</b> biaya transfer bank untuk setiap penarikan dibebankan kepada penyedia jasa dan dipotong dari jumlah yang ditarik. Besarnya mengikuti tarif transfer bank tujuan dan ditampilkan di aplikasi sebelum penarikan dikonfirmasi, sehingga penyedia mengetahui jumlah bersih yang akan diterima.</li>
+<li>Pengguna dapat mengisi saldo dompet dan memakainya untuk membayar pesanan, atau membayar lewat QRIS atau transfer dari rekening pribadi. Saldo dompet yang belum terpakai dapat ditarik ke rekening bank pribadi pengguna; biaya transfer penarikan berlaku sama seperti di atas.</li>
 <li>Komisi dapat lebih rendah untuk pesanan ulang kepada penyedia yang sama dan menurun sesuai level penyedia; pencari langganan dapat memperoleh potongan harga yang dibiayai dari komisi. Potongan pesan ulang berlaku satu kali untuk setiap pesanan sebelumnya yang telah selesai. Besaran ditetapkan SERBA JASA dan dapat berubah.</li>
 </ul>
-<h2>5. Pembatalan dan pengembalian dana</h2>
+<h2>5. Pembatalan dan pengembalian dana (refund)</h2>
+<p>Dana pemesan ditahan oleh SERBA JASA sampai pekerjaan dikonfirmasi selesai, sehingga pembatalan dan refund dapat dilakukan <b>selama dana belum dilepas ke penyedia</b>.</p>
+<div class="tbl"><table>
+<tr><th>Kondisi</th><th>Hasil</th></tr>
+<tr><td>Pesanan dibatalkan pemesan atau penyedia sebelum dibayar</td><td>Tidak ada pembayaran yang diproses.</td></tr>
+<tr><td>Sudah dibayar, tetapi penyedia tidak dapat hadir</td><td>Penyedia mengajukan pembatalan kapan saja; setelah admin menyetujui, dana dikembalikan penuh ke pemesan.</td></tr>
+<tr><td>Sudah dibayar dan diterima lebih dari 3 hari, tetapi belum dikerjakan</td><td>Pemesan dapat meminta refund; admin memeriksa lalu mengembalikan dana.</td></tr>
+<tr><td>Jasa tidak dikerjakan atau tidak sesuai pesanan, dan keluhan diajukan sebelum dana dilepas</td><td>Admin memeriksa; dana dikembalikan penuh atau sebagian sesuai hasil pemeriksaan.</td></tr>
+<tr><td>Pembayaran ganda atau salah nominal</td><td>Selisih dikembalikan setelah diverifikasi.</td></tr>
+<tr><td>Pekerjaan sudah dikonfirmasi selesai atau dana sudah dilepas ke penyedia</td><td>Dana tidak dapat ditarik kembali lewat aplikasi; sengketa ditangani admin sesuai bukti yang ada melalui fitur laporan.</td></tr>
+</table></div>
+<p><b>Cara mengajukan keluhan:</b></p>
+<ol>
+<li>Buka pesanan di aplikasi dan pilih <i>Ada masalah</i> atau <i>Laporkan masalah</i> sebelum menekan konfirmasi selesai. Keluhan harus diajukan dalam 48 jam setelah penyedia mengirim laporan selesai; tanpa konfirmasi atau keluhan, pekerjaan dianggap terkonfirmasi otomatis.</li>
+<li>Tulis alasan dan lampirkan bukti seperti foto, tangkapan layar, atau percakapan.</li>
+<li>Admin memeriksa dan memberi keputusan maksimal 3 hari kerja.</li>
+</ol>
+<p><b>Cara pengembalian dana:</b></p>
 <ul>
-<li>Untuk pesanan yang sudah dibayar dari dompet tetapi belum selesai, pemesan dapat meminta pengembalian dana jika pekerjaan belum selesai 3 hari setelah pesanan diterima. Penyedia yang tidak dapat hadir juga dapat meminta pembatalan kapan saja.</li>
-<li>Admin memeriksa permintaan tersebut. Jika disetujui, pesanan dibatalkan dan dana yang dibayarkan dikembalikan ke dompet pemesan.</li>
-<li>Pesanan yang dibayar lewat QRIS atau transfer dari rekening pribadi dikembalikan secara manual oleh admin.</li>
-<li>Pengembalian dana atas pekerjaan yang sudah selesai tetapi bermasalah ditangani admin melalui fitur laporan.</li>
+<li>Pembayaran dari saldo dompet dikembalikan ke dompet pemesan.</li>
+<li>Pembayaran online lewat Midtrans dengan QRIS, e-wallet, atau kartu dikembalikan ke metode pembayaran asal melalui Midtrans. Pembayaran lewat Virtual Account dikembalikan manual oleh admin ke rekening pembayar.</li>
+<li>Pembayaran lewat QRIS atau transfer dari rekening pribadi dikembalikan secara manual oleh admin ke metode pembayaran asal.</li>
+<li>Lama proses mengikuti bank atau penyedia pembayaran, umumnya 3 sampai 14 hari kerja setelah disetujui.</li>
 </ul>
 <h2>6. Lokasi</h2>
 <p>Pemesan wajib menandai lokasi pengerjaan. Penyedia dapat membagikan lokasi live selama pesanan berjalan. Fitur ini hanya aktif atas tindakan penyedia dan bergantung pada izin lokasi serta kondisi perangkat. Riwayat perjalanan penyedia selama pesanan berjalan dapat dilihat admin. Foto hasil pekerjaan yang dikirim penyedia dapat ditampilkan di galeri profil penyedia.</p>
