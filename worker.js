@@ -420,13 +420,15 @@ async function bersihkanChat(env, now = Date.now()) {
 // (2) UID ada di daftar ADMIN_UIDS (WAJIB: bila secret kosong, semua admin ditolak),
 // (3) email terverifikasi, (4) masuk dengan Google bila ADMIN_WAJIB_GOOGLE = "1",
 // (5) memakai verifikasi 2 langkah bila ADMIN_WAJIB_MFA = "1", (6) claim admin bila ADMIN_WAJIB_CLAIM = "1",
-// (7) untuk aksi sensitif, login harus baru (maks 15 menit). Setiap aksi sensitif dicatat di koleksi auditadmin;
+// (7) untuk aksi sensitif, login harus baru (maks 15 menit), (8) bila dokumen adm2fa/_cfg berisi wajib = true, login ini harus
+// sudah lolos verifikasi 2 langkah (kode Authenticator). Setiap aksi sensitif dicatat di koleksi auditadmin;
 // bila pencatatan gagal, aksi dibatalkan.
 const verifyIdToken = async (env, token) => (await verifyIdTokenClaims(env, token)).sub;
-async function cekAdmin(env, req, sensitif) {
+async function cekAdmin(env, req, sensitif, o) {
   const m = /^Bearer (.+)$/.exec(req.headers.get("Authorization") || "");
   const c = await verifyIdTokenClaims(env, m && m[1]);
   const uid = c.sub;
+  if (o) o.claims = c;
   const u = ((await getDoc(env, "users/" + uid)) || {}).data || {};
   if (u.role !== "admin" || u.blok) throw new HttpErr(403, "Khusus admin.");
   const ids = String(env.ADMIN_UIDS || "").split(",").map((x) => x.trim()).filter(Boolean);
@@ -439,6 +441,11 @@ async function cekAdmin(env, req, sensitif) {
   if (env.ADMIN_WAJIB_CLAIM === "1" && c.admin !== true) throw new HttpErr(403, "Khusus admin.");
   if (sensitif && !(c.auth_time && Date.now() / 1000 - c.auth_time < 900))
     throw new HttpErr(401, "Sesi admin sudah lama. Keluar lalu masuk lagi untuk aksi ini.");
+  if (!(o && o.tanpa2fa)) {
+    const cfg = await getDoc(env, "adm2fa/_cfg");
+    if (cfg && cfg.data.wajib === true && !stampOk((await getDoc(env, "adm2fa/" + uid) || {}).data, c.auth_time))
+      throw new HttpErr(403, "Verifikasi 2 langkah diperlukan. Muat ulang portal admin lalu masukkan kode Authenticator.");
+  }
   try {
     await setDoc(env, "auditadmin/" + Date.now() + "_" + uid.slice(0, 6), {admin: uid, aksi: new URL(req.url).pathname, ip: req.headers.get("CF-Connecting-IP") || "", at: Date.now()});
   } catch (e) {
@@ -446,6 +453,155 @@ async function cekAdmin(env, req, sensitif) {
     if (sensitif) throw new HttpErr(503, "Pencatatan audit gagal. Coba lagi.");
   }
   return uid;
+}
+
+// ---------- Verifikasi 2 langkah (TOTP) khusus admin ----------
+// Rahasia TOTP disimpan di /adm2fa/{uid} (aplikasi tidak bisa membaca atau menulisnya; hanya Worker).
+// Dokumen /adm2fa/_cfg berisi {wajib: true} (dibuat MANUAL di Firebase Console) = kewajiban menyala:
+// aksi admin di Worker dan aturan Firestore hanya lolos bila login saat ini (auth_time) tercatat di daftar "ats" admin itu.
+// Daftar "ats" memuat maks 3 login terverifikasi (mis. HP dan laptop sekaligus). Tanpa dokumen _cfg tidak ada yang berubah.
+const B32 = "ABCDEFGHIJKLMNOPQRSTUVWXYZ234567";
+function b32enc(bytes) {
+  let bits = 0, val = 0, out = "";
+  for (const b of bytes) {
+    val = ((val << 8) | b) & 0xffff; bits += 8;
+    while (bits >= 5) { out += B32[(val >>> (bits - 5)) & 31]; bits -= 5; }
+  }
+  if (bits > 0) out += B32[(val << (5 - bits)) & 31];
+  return out;
+}
+function b32dec(s) {
+  let bits = 0, val = 0;
+  const out = [];
+  for (const ch of String(s).replace(/=+$/, "")) {
+    const i = B32.indexOf(ch);
+    if (i < 0) throw new Error("base32");
+    val = ((val << 5) | i) & 0xffff; bits += 5;
+    if (bits >= 8) { out.push((val >>> (bits - 8)) & 255); bits -= 8; }
+  }
+  return new Uint8Array(out);
+}
+// RFC 6238 (HMAC-SHA1, 6 angka, langkah 30 detik)
+async function totpAt(secretB32, step) {
+  const key = await crypto.subtle.importKey("raw", b32dec(secretB32), {name: "HMAC", hash: "SHA-1"}, false, ["sign"]);
+  const msg = new Uint8Array(8);
+  let s = step;
+  for (let i = 7; i >= 0; i--) { msg[i] = s & 255; s = Math.floor(s / 256); }
+  const h = new Uint8Array(await crypto.subtle.sign("HMAC", key, msg));
+  const o = h[19] & 15;
+  const n = ((h[o] & 0x7f) << 24) | (h[o + 1] << 16) | (h[o + 2] << 8) | h[o + 3];
+  return String(n % 1000000).padStart(6, "0");
+}
+
+const TFA_MAX = 5, TFA_KUNCI = 15 * 60000, TFA_SESI = 3, TFA_CADANGAN = 8;
+const stampOk = (x, at) => !!x && x.on === true && Array.isArray(x.ats) && x.ats.includes(at);
+const stampBaru = (ats, baru, lama) => [baru, ...(Array.isArray(ats) ? ats : []).filter((v) => v !== baru && v !== lama)].slice(0, TFA_SESI);
+const kodeCadangan = () => Array.from(crypto.getRandomValues(new Uint8Array(10)), (v) => B32[v & 31]).join("");
+const rcHash = (uid, kode) => sha512hex("adm2fa:" + uid + ":" + kode);
+
+// Periksa kode (6 angka, atau kode cadangan 10 huruf/angka). Salah 5 kali = terkunci 15 menit.
+// Percobaan salah tetap tersimpan walau permintaan akhirnya ditolak. Kode TOTP yang sudah dipakai tidak bisa dipakai lagi.
+// aktifkan = true: menyelesaikan pendaftaran (wajib kode TOTP, bukan kode cadangan) dan menyimpan kode cadangan baru.
+async function periksa2fa(env, uid, authTime, masukan, aktifkan, rcBaru) {
+  const kode = String(masukan || "").replace(/[\s-]/g, "").toUpperCase();
+  const totp = /^\d{6}$/.test(kode), cad = /^[A-Z2-7]{10}$/.test(kode);
+  if (!totp && !(cad && !aktifkan))
+    throw new HttpErr(400, aktifkan ? "Masukkan kode 6 angka dari aplikasi Authenticator." : "Masukkan kode 6 angka, atau kode cadangan.");
+  const h = cad ? await rcHash(uid, kode) : "";
+  let hasil = "ok", kunci = 0, sisa = 0, sisaRc = 0;
+  await runTx(env, async (t) => {
+    hasil = "ok"; kunci = 0; sisa = 0; sisaRc = 0;
+    const d = await t.get("adm2fa/" + uid);
+    if (!d || !d.data.sec) { hasil = "belum"; return; }
+    const x = d.data, now = Date.now();
+    if (aktifkan ? x.on === true : x.on !== true) { hasil = aktifkan ? "sudah" : "belum"; return; }
+    if (x.k > now) { hasil = "kunci"; kunci = x.k; return; }
+    let cocok = false, ls = x.ls || 0, rc = Array.isArray(x.rc) ? x.rc : [];
+    if (totp) {
+      const cur = Math.floor(now / 30000);
+      for (const st of [cur - 1, cur, cur + 1]) {
+        if (st > ls && (await totpAt(x.sec, st)) === kode) { cocok = true; ls = st; break; }
+      }
+    } else {
+      const i = rc.indexOf(h);
+      if (i >= 0) { cocok = true; rc = rc.filter((_, j) => j !== i); }
+    }
+    if (!cocok) {
+      const g = (x.g || 0) + 1;
+      if (g >= TFA_MAX) { hasil = "kunci"; kunci = now + TFA_KUNCI; t.update("adm2fa/" + uid, {g: 0, k: kunci}); }
+      else { hasil = "salah"; sisa = TFA_MAX - g; t.update("adm2fa/" + uid, {g}); }
+      return;
+    }
+    sisaRc = aktifkan ? rcBaru.length : rc.length;
+    t.update("adm2fa/" + uid, {on: true, g: 0, k: 0, ls, rc: aktifkan ? rcBaru : rc, ats: stampBaru(x.ats, authTime), tv: now});
+  });
+  if (hasil === "belum") throw new HttpErr(409, aktifkan ? "Buat kode rahasia dulu." : "Verifikasi 2 langkah belum diaktifkan.");
+  if (hasil === "sudah") throw new HttpErr(409, "Verifikasi 2 langkah sudah aktif.");
+  if (hasil === "kunci") throw new HttpErr(429, "Terlalu banyak salah. Coba lagi dalam " + Math.max(1, Math.ceil((kunci - Date.now()) / 60000)) + " menit.");
+  if (hasil === "salah") throw new HttpErr(403, "Kode salah. Sisa percobaan: " + sisa + ".");
+  return {sisaRc};
+}
+
+// GET status: apakah 2 langkah diwajibkan, sudah aktif, dan login ini sudah terverifikasi
+async function admin2faStatus(env, req) {
+  const o = {tanpa2fa: true}, uid = await cekAdmin(env, req, false, o);
+  const [cfg, d] = await Promise.all([getDoc(env, "adm2fa/_cfg"), getDoc(env, "adm2fa/" + uid)]);
+  const x = d ? d.data : {};
+  return {wajib: !!(cfg && cfg.data.wajib === true), aktif: x.on === true, terverifikasi: stampOk(x, o.claims.auth_time), kunciSampai: x.k > Date.now() ? x.k : 0};
+}
+
+// Mulai pendaftaran: buat kode rahasia baru (selama belum aktif). Wajib login baru.
+async function admin2faMulai(env, req) {
+  const o = {tanpa2fa: true}, uid = await cekAdmin(env, req, true, o);
+  const sec = b32enc(crypto.getRandomValues(new Uint8Array(20)));
+  let sudah = false;
+  await runTx(env, async (t) => {
+    sudah = false;
+    const d = await t.get("adm2fa/" + uid);
+    if (d && d.data.on === true) { sudah = true; return; }
+    t.set("adm2fa/" + uid, {sec, on: false, mulai: Date.now()});
+  });
+  if (sudah) throw new HttpErr(409, "Verifikasi 2 langkah sudah aktif. Untuk mengatur ulang, hapus dokumen adm2fa milik akun ini di Firebase Console.");
+  const email = String(o.claims.email || uid);
+  const uri = "otpauth://totp/" + encodeURIComponent("SERBA JASA:" + email) + "?secret=" + sec + "&issuer=" + encodeURIComponent("SERBA JASA") + "&algorithm=SHA1&digits=6&period=30";
+  return {secret: sec, uri};
+}
+
+// Selesaikan pendaftaran dengan kode dari aplikasi Authenticator. Mengembalikan kode cadangan (hanya ditampilkan sekali).
+async function admin2faAktifkan(env, req) {
+  const o = {tanpa2fa: true}, uid = await cekAdmin(env, req, true, o);
+  const b = await req.json().catch(() => ({}));
+  const cadangan = Array.from({length: TFA_CADANGAN}, kodeCadangan);
+  const hash = await Promise.all(cadangan.map((c) => rcHash(uid, c)));
+  await periksa2fa(env, uid, o.claims.auth_time, b.kode, true, hash);
+  return {ok: true, cadangan: cadangan.map((c) => c.slice(0, 5) + "-" + c.slice(5))};
+}
+
+// Verifikasi login ini dengan kode Authenticator atau kode cadangan.
+async function admin2faVerifikasi(env, req) {
+  const o = {tanpa2fa: true}, uid = await cekAdmin(env, req, false, o);
+  const b = await req.json().catch(() => ({}));
+  const r = await periksa2fa(env, uid, o.claims.auth_time, b.kode, false);
+  return {ok: true, sisaCadangan: r.sisaRc};
+}
+
+// Setelah admin memasukkan ulang sandi (login baru), pindahkan status terverifikasi dari token lama ke login baru
+// tanpa meminta kode lagi. Syarat: token lama masih sah, milik admin yang sama, dan login lamanya memang terverifikasi.
+async function admin2faLanjut(env, req) {
+  const o = {tanpa2fa: true}, uid = await cekAdmin(env, req, false, o);
+  const b = await req.json().catch(() => ({}));
+  const lama = await verifyIdTokenClaims(env, b.lama);
+  if (lama.sub !== uid || !(o.claims.auth_time > lama.auth_time)) throw new HttpErr(403, "Verifikasi ulang diperlukan.");
+  let ok = false;
+  await runTx(env, async (t) => {
+    ok = false;
+    const d = await t.get("adm2fa/" + uid);
+    if (!d || !stampOk(d.data, lama.auth_time)) return;
+    t.update("adm2fa/" + uid, {ats: stampBaru(d.data.ats, o.claims.auth_time, lama.auth_time)});
+    ok = true;
+  });
+  if (!ok) throw new HttpErr(403, "Verifikasi ulang diperlukan.");
+  return {ok: true};
 }
 
 // ---------- POST /refund (khusus admin): kembalikan dana gateway ke pencari lewat Midtrans ----------
@@ -782,6 +938,11 @@ export default {
       if (req.method === "POST" && url.pathname === "/rekening") return reply(await rekening(env, req), 200, cors);
       if (req.method === "POST" && url.pathname === "/tarik") return reply(await tarik(env, req), 200, cors);
       if (req.method === "POST" && url.pathname === "/isi-saldo") return reply(await isiSaldo(env, req), 200, cors);
+      if (req.method === "POST" && url.pathname === "/admin/2fa/status") return reply(await admin2faStatus(env, req), 200, cors);
+      if (req.method === "POST" && url.pathname === "/admin/2fa/mulai") return reply(await admin2faMulai(env, req), 200, cors);
+      if (req.method === "POST" && url.pathname === "/admin/2fa/aktifkan") return reply(await admin2faAktifkan(env, req), 200, cors);
+      if (req.method === "POST" && url.pathname === "/admin/2fa/verifikasi") return reply(await admin2faVerifikasi(env, req), 200, cors);
+      if (req.method === "POST" && url.pathname === "/admin/2fa/lanjut") return reply(await admin2faLanjut(env, req), 200, cors);
       if (req.method === "GET" && url.pathname === "/") return reply("Serba Jasa pay: aktif", 200);
       return reply({error: "Tidak ditemukan"}, 404, cors);
     } catch (e) {
