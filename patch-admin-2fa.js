@@ -224,7 +224,7 @@
       var s = await api("/admin/2fa/status");
       window.sjMfaUser = !!(s.wajib || s.aktif);
       if (s.terverifikasi) { ST.ok = true; ST.tokLama = tr.token; ST.tokAt = at; tutup(); chip(false); return; }
-      if (s.aktif) { chip(false); tampilVerif(!s.wajib); return; }
+      if (s.aktif) { chip(false); tampilVerif(false); return; }
       if (s.wajib) { tampilDaftar(true); return; }
       chip(true);
     } catch (e) {
