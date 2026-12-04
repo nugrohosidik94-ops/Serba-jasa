@@ -85,7 +85,7 @@ window.fixSimpan=async function(){var u=UAL.find(function(x){return x.id===FX.ui
  }catch(e){toast(err(e))}};
 window.fixReset=async function(){var u=UAL.find(function(x){return x.id===FX.uid});if(!u)return;if(!confirm("Kirim tautan reset sandi ke "+u.email+"?"))return;
  try{await auth.sendPasswordResetEmail(u.email);toast("Tautan reset dikirim ✓")}catch(e){toast(err(e))}};
-window.fixSaldo=async function(){var u=UAL.find(function(x){return x.id===FX.uid});if(!u)return;
+window.fixSaldo=async function(){toast("Koreksi saldo sudah dinonaktifkan");return;var u=UAL.find(function(x){return x.id===FX.uid});if(!u)return;
  var s=prompt("Koreksi saldo dompet "+u.nama+".\nIsi nominal: positif untuk menambah, negatif untuk mengurangi (contoh 50000 atau -50000).","");if(s===null)return;
  var d=Math.round(+s);if(!d||isNaN(d)){toast("Nominal tidak valid");return}
  var al=prompt("Alasan koreksi (wajib, tercatat di mutasi)","");if(!al||al.trim().length<5){toast("Alasan minimal 5 huruf");return}
