@@ -82,7 +82,9 @@
       var b = db.batch();
       J.filter(function (j) { return j.uid === u.uid; }).forEach(function (j) { b.delete(db.doc("jasa/" + j.id)); });
       OM.filter(function (o) { return pay(o) !== "belum"; }).forEach(function (o) { b.delete(db.doc("bukti/" + o.id)); });
-      b.delete(db.doc("kyc/" + u.uid));
+      b.delete(db.doc("kyc/" + u.uid));                 /* foto lama (teks biasa), bila belum dimigrasi */
+      b.delete(db.doc("kycx/" + u.uid + "/f/ktp"));      /* foto KTP terenkripsi */
+      b.delete(db.doc("kycx/" + u.uid + "/f/selfie"));   /* foto selfie terenkripsi */
       b.delete(db.doc("profil/" + u.uid));
       b.delete(db.doc("fav/" + u.uid));
       (await db.collection("galeri").where("uid", "==", u.uid).get()).docs.forEach(function (d) { b.delete(d.ref); });
