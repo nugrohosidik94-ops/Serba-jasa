@@ -923,6 +923,125 @@ async function isiLunas(env, orderId, g) {
   });
 }
 
+// ---------- Foto KTP dan selfie terenkripsi (AES-256-GCM) ----------
+// Foto KTP/selfie TIDAK lagi disimpan sebagai teks biasa. Aplikasi mengirimnya ke Worker, Worker mengenkripsinya dengan kunci
+// rahasia KYC_KEY (hanya ada di Cloudflare), lalu menyimpan sandinya di Firestore: kycx/{uid}/f/{ktp|selfie}.
+// Aplikasi tidak bisa membaca atau menulis koleksi itu (firestore.rules); pemilik hanya boleh menghapusnya (hapus akun).
+// Admin membuka foto lewat /admin/kyc/lihat: wajib admin sah + login baru + 2FA (bila diwajibkan), dan tiap pembukaan dicatat
+// di auditadmin beserta uid yang dibuka. Sandi diikat ke uid dan jenis foto (AAD), jadi tidak bisa ditukar antar akun.
+// KYC_KEY = 32 byte acak dalam base64. SIMPAN SALINANNYA di tempat aman: bila hilang, foto tidak bisa dibuka lagi.
+const KYC_FILE = ["ktp", "selfie"];
+const KYC_MAX = 450000; // panjang teks data URL per foto (sama dengan batas aturan lama)
+const b64std = (bytes) => { let s = ""; for (let i = 0; i < bytes.length; i += 0x8000) s += String.fromCharCode.apply(null, bytes.subarray(i, i + 0x8000)); return btoa(s); };
+const unb64std = (s) => { const bin = atob(s), out = new Uint8Array(bin.length); for (let i = 0; i < bin.length; i++) out[i] = bin.charCodeAt(i); return out; };
+let kycKeyCache = {raw: "", key: null};
+async function kycKey(env) {
+  const raw = String(env.KYC_KEY || "").trim();
+  if (!raw) throw new HttpErr(412, "Kunci enkripsi KTP (KYC_KEY) belum diatur di Worker.");
+  if (kycKeyCache.raw === raw && kycKeyCache.key) return kycKeyCache.key;
+  let bytes; try { bytes = unb64std(raw); } catch (_) { bytes = null; }
+  if (!bytes || bytes.length !== 32) throw new HttpErr(412, "KYC_KEY harus 32 byte dalam base64.");
+  const key = await crypto.subtle.importKey("raw", bytes, "AES-GCM", false, ["encrypt", "decrypt"]);
+  kycKeyCache = {raw, key};
+  return key;
+}
+const kycAad = (uid, f) => te.encode("kycx:" + uid + ":" + f);
+async function kycOpen(env, uid, f, c) {
+  const key = await kycKey(env), all = unb64std(String(c || ""));
+  if (all.length < 29) throw new Error("data rusak");
+  return new Uint8Array(await crypto.subtle.decrypt({name: "AES-GCM", iv: all.subarray(0, 12), additionalData: kycAad(uid, f)}, key, all.subarray(12)));
+}
+// Enkripsi lalu langsung dibuka lagi untuk memastikan hasilnya benar sebelum disimpan (atau sebelum data lama dihapus).
+async function kycSeal(env, uid, f, bytes) {
+  const key = await kycKey(env), iv = crypto.getRandomValues(new Uint8Array(12));
+  const ct = new Uint8Array(await crypto.subtle.encrypt({name: "AES-GCM", iv, additionalData: kycAad(uid, f)}, key, bytes));
+  const out = new Uint8Array(12 + ct.length); out.set(iv, 0); out.set(ct, 12);
+  const c = b64std(out);
+  if ((await kycOpen(env, uid, f, c)).length !== bytes.length) throw new Error("uji enkripsi gagal");
+  return c;
+}
+// "data:image/jpeg;base64,XXXX" -> {m, bytes}. ketat = foto baru dari aplikasi: wajib JPEG sungguhan.
+function kycParse(d, ketat) {
+  if (typeof d !== "string" || d.length > KYC_MAX) return null;
+  const m = /^data:(image\/[a-z0-9.+-]{2,20});base64,([A-Za-z0-9+/=]+)$/.exec(d);
+  if (!m || (ketat && m[1] !== "image/jpeg")) return null;
+  let bytes; try { bytes = unb64std(m[2]); } catch (_) { return null; }
+  if (ketat && !(bytes.length > 100 && bytes[0] === 0xff && bytes[1] === 0xd8 && bytes[2] === 0xff)) return null;
+  return {m: m[1], bytes};
+}
+// Pindahkan satu dokumen lama kyc/{uid} (teks biasa) menjadi sandi, lalu hapus yang lama dalam satu commit (atomik).
+// Foto yang sudah ada di kycx tidak ditimpa. Bila enkripsi gagal, data lama tidak dihapus.
+async function kycMigrasiSatu(env, uid) {
+  const lama = await getDoc(env, "kyc/" + uid);
+  if (!lama) return false;
+  const writes = [], now = Date.now();
+  for (const f of KYC_FILE) {
+    const raw = lama.data[f];
+    if (typeof raw !== "string" || !raw) continue;
+    if (await getDoc(env, `kycx/${uid}/f/${f}`)) continue;
+    const p = kycParse(raw, false);
+    if (!p) { console.error("kyc tidak valid, dilewati", uid, f); continue; }
+    writes.push(writeSet(env, `kycx/${uid}/f/${f}`, {v: 1, m: p.m, c: await kycSeal(env, uid, f, p.bytes), at: typeof lama.data.at === "number" ? lama.data.at : now}));
+  }
+  writes.push({delete: `${root(env)}/kyc/${uid}`});
+  await api(env, ":commit", {writes});
+  return true;
+}
+// Dipanggil cron tiap 5 menit: memigrasi sedikit demi sedikit dokumen lama sampai koleksi kyc kosong.
+async function migrasiKyc(env) {
+  if (!env.KYC_KEY) return {n: 0};
+  const rows = await api(env, ":runQuery", {structuredQuery: {from: [{collectionId: "kyc"}], select: {fields: [{fieldPath: "__name__"}]}, limit: 4}});
+  let n = 0;
+  for (const r of rows) {
+    if (!r.document) continue;
+    const id = idOf(r.document.name);
+    if (!/^[A-Za-z0-9_-]{1,128}$/.test(id)) continue;
+    try { if (await kycMigrasiSatu(env, id)) n++; } catch (e) { console.error("migrasiKyc", id, e); }
+  }
+  return {n};
+}
+
+// ---------- POST /kyc/kirim {f: "ktp"|"selfie", d: "data:image/jpeg;base64,..."} (pengguna yang masuk) ----------
+async function kycKirim(env, req) {
+  const uid = await authUid(env, req);
+  if (Number(req.headers.get("Content-Length") || 0) > KYC_MAX + 2000) throw new HttpErr(413, "Foto terlalu besar.");
+  const b = await req.json().catch(() => ({}));
+  const f = String(b.f || "");
+  if (!KYC_FILE.includes(f)) throw new HttpErr(400, "Jenis foto tidak valid.");
+  const p = kycParse(b.d, true);
+  if (!p) throw new HttpErr(400, "Foto tidak valid. Gunakan foto JPEG yang lebih kecil.");
+  const us = await getDoc(env, "users/" + uid);
+  if (us && us.data.ktp === "disetujui") throw new HttpErr(409, "KTP sudah disetujui. Foto tidak bisa diganti.");
+  const c = await kycSeal(env, uid, f, p.bytes);
+  await setDoc(env, `kycx/${uid}/f/${f}`, {v: 1, m: p.m, c, at: Date.now()});
+  try { await kycMigrasiSatu(env, uid); } catch (e) { console.error("kyc migrasi", e); } // buang sisa foto lama (teks biasa) bila ada
+  return {ok: true};
+}
+
+// ---------- POST /admin/kyc/lihat {uid, f} (admin) ----------
+async function kycLihat(env, req) {
+  const admin = await cekAdmin(env, req, true);
+  const b = await req.json().catch(() => ({}));
+  const uid = String(b.uid || ""), f = String(b.f || "");
+  if (!/^[A-Za-z0-9_-]{1,128}$/.test(uid) || !KYC_FILE.includes(f)) throw new HttpErr(400, "Permintaan tidak valid.");
+  try {
+    await setDoc(env, "auditadmin/" + Date.now() + "_" + admin.slice(0, 6) + "_kyc" + f[0],
+      {admin, aksi: "/admin/kyc/lihat", target: uid, foto: f, ip: req.headers.get("CF-Connecting-IP") || "", at: Date.now()});
+  } catch (e) { console.error("audit kyc", e); throw new HttpErr(503, "Pencatatan audit gagal. Coba lagi."); }
+  const d = await getDoc(env, `kycx/${uid}/f/${f}`);
+  if (d) {
+    let bytes;
+    try { bytes = await kycOpen(env, uid, f, d.data.c); }
+    catch (e) { console.error("kyc buka", uid, f, e); throw new HttpErr(500, "Foto tidak bisa dibuka (kunci tidak cocok atau data rusak)."); }
+    const m = /^image\/[a-z0-9.+-]{2,20}$/.test(String(d.data.m)) ? d.data.m : "image/jpeg";
+    return {d: "data:" + m + ";base64," + b64std(bytes)};
+  }
+  const lama = await getDoc(env, "kyc/" + uid); // data lama yang belum dimigrasi
+  const raw = lama && lama.data[f];
+  if (typeof raw === "string" && kycParse(raw, false)) return {d: raw};
+  throw new HttpErr(404, "Foto tidak ditemukan.");
+}
+
 export default {
   async fetch(req, env) {
     const url = new URL(req.url), cors = corsHeaders(env, req);
@@ -943,6 +1062,8 @@ export default {
       if (req.method === "POST" && url.pathname === "/admin/2fa/aktifkan") return reply(await admin2faAktifkan(env, req), 200, cors);
       if (req.method === "POST" && url.pathname === "/admin/2fa/verifikasi") return reply(await admin2faVerifikasi(env, req), 200, cors);
       if (req.method === "POST" && url.pathname === "/admin/2fa/lanjut") return reply(await admin2faLanjut(env, req), 200, cors);
+      if (req.method === "POST" && url.pathname === "/kyc/kirim") return reply(await kycKirim(env, req), 200, cors);
+      if (req.method === "POST" && url.pathname === "/admin/kyc/lihat") return reply(await kycLihat(env, req), 200, cors);
       if (req.method === "GET" && url.pathname === "/") return reply("Serba Jasa pay: aktif", 200);
       return reply({error: "Tidak ditemukan"}, 404, cors);
     } catch (e) {
@@ -954,6 +1075,6 @@ export default {
   async scheduled(event, env, ctx) {
     ctx.waitUntil(event.cron === "0 20 * * *"
       ? sapuHarian(env).catch((e) => console.error("sapuHarian", e)).then(() => bersihkanChat(env)).catch((e) => console.error("bersihkanChat", e))
-      : lepasOtomatis(env));
+      : lepasOtomatis(env).catch((e) => console.error("lepasOtomatis", e)).then(() => migrasiKyc(env)).catch((e) => console.error("migrasiKyc", e)));
   },
 };
