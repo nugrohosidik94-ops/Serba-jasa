@@ -17,11 +17,11 @@ a{color:#2b7a8c}
 footer{text-align:center;padding:16px;font-size:13px;color:var(--mute)}
 header{background:#0B47C2}</style></head><body>
 <header><b>SERBA JASA</b></header><main>
-<h1>Kebijakan Privasi</h1><p class="mute">Terakhir diperbarui: 25 November 2026</p>
+<h1>Kebijakan Privasi</h1><p class="mute">Terakhir diperbarui: 7 Desember 2026</p>
 <p>Kebijakan ini menjelaskan bagaimana <b data-sj="nama"></b> ("kami") mengumpulkan, memakai, dan melindungi data pribadi Anda saat memakai aplikasi SERBA JASA, marketplace yang mempertemukan pencari jasa dengan penyedia jasa.</p>
 <h2>1. Data yang kami kumpulkan</h2>
 <ul>
-<li><b>Data akun:</b> nama, alamat email, nomor HP, dan sandi. Sandi dikelola layanan Firebase Authentication; kami tidak dapat membaca sandi Anda.</li>
+<li><b>Data akun:</b> nama, alamat email, nomor HP, dan sandi. Sandi dikelola layanan autentikasi pihak ketiga yang aman; kami tidak dapat membaca sandi Anda.</li>
 <li><b>Masuk dengan Google:</b> jika Anda memilih masuk atau mendaftar dengan akun Google, kami menerima nama dan alamat email dari akun Google Anda hanya untuk membuat dan mengelola akun SERBA JASA. Kami tidak mengakses kontak, Google Drive, kalender, atau data Google lainnya, dan kami tidak menerima sandi Google Anda. Anda tetap perlu melengkapi nomor HP serta verifikasi KTP dan selfie.</li>
 <li><b>Verifikasi identitas:</b> foto KTP dan foto selfie yang Anda unggah saat mendaftar. Foto ini hanya dapat dilihat oleh Anda dan admin untuk keperluan verifikasi.</li>
 <li><b>Data penyedia jasa:</b> nama jasa, deskripsi, foto, tarif, lokasi layanan, serta rekening bank atau e-wallet untuk penarikan saldo. Riwayat mutasi saldo dompet, bukti isi saldo, dan permintaan penarikan juga disimpan.</li>
@@ -30,6 +30,7 @@ header{background:#0B47C2}</style></head><body>
 <li><b>Profil publik:</b> foto profil, bio, lokasi domisili (kota atau kabupaten), dan galeri foto hasil pekerjaan yang dapat dilihat pengguna lain. Foto yang dikirim penyedia saat menyelesaikan pesanan otomatis masuk ke galeri; penyedia dapat menghapusnya kapan saja.</li>
 <li><b>Komunikasi dan penilaian:</b> pesan dan foto dalam chat, ulasan dan rating, serta laporan atau komplain.</li>
 <li><b>Daftar blokir:</b> daftar pengguna yang Anda blokir. Daftar ini hanya dapat dilihat oleh Anda dan dipakai agar pengguna yang diblokir tidak dapat mengirim pesan atau memesan jasa kepada Anda.</li>
+<li><b>Notifikasi:</b> token perangkat Anda, yang dipakai untuk mengirim notifikasi pesanan dan chat. Anda dapat mematikannya lewat pengaturan notifikasi perangkat.</li>
 <li><b>Data teknis:</b> alamat IP dan log dasar yang diproses penyedia layanan teknis kami (lihat bagian 4).</li>
 </ul>
 <h2>2. Tujuan penggunaan</h2>
@@ -43,16 +44,19 @@ header{background:#0B47C2}</style></head><body>
 <h2>3. Data yang terlihat oleh pengguna lain</h2>
 <p>Untuk menjalankan pesanan, penyedia jasa melihat nama, nomor HP, alamat, dan lokasi pengerjaan pemesan. Pemesan melihat nama penyedia, jasa, rating, ulasan, dan (saat dibagikan) lokasi live penyedia. Foto KTP, selfie, bukti transfer, rekening, dan daftar blokir tidak ditampilkan kepada pengguna lain.</p>
 <h2>4. Pihak ketiga</h2>
+<p>Kami memakai penyedia layanan pihak ketiga yang memproses data sebatas yang diperlukan untuk menjalankan aplikasi:</p>
 <ul>
-<li><b>Google Firebase</b> (Authentication dan Cloud Firestore) untuk login, termasuk masuk dengan Google, dan penyimpanan data.</li>
-<li><b>OpenStreetMap</b> untuk gambar peta, <b>cdnjs (Cloudflare)</b> untuk pustaka peta, dan <b>Google Fonts</b> untuk jenis huruf. Permintaan ke layanan ini dapat menyertakan alamat IP Anda.</li>
-<li><b>Google Maps</b> hanya terbuka bila Anda menekan tombol rute, dan tunduk pada kebijakan Google.</li>
+<li><b>Penyedia layanan cloud</b> untuk autentikasi (termasuk masuk dengan Google), penyimpanan data, dan pengiriman notifikasi ke perangkat Anda.</li>
+<li><b>Penyedia pembayaran berizin</b> untuk memproses pembayaran. Saat Anda membayar, nama dan nomor HP Anda diteruskan ke penyedia pembayaran. Kami tidak menyimpan nomor kartu atau data rekening pembayaran Anda.</li>
+<li><b>Penyedia infrastruktur server dan jaringan penghantar konten (CDN)</b> untuk menjalankan aplikasi (pemrosesan pembayaran, notifikasi, verifikasi identitas, dan salinan cadangan data) serta memuat pustaka peta dan pembaca teks KTP.</li>
+<li><b>Penyedia peta dan jenis huruf</b> untuk menampilkan peta dan tampilan aplikasi. Layanan peta pihak ketiga yang terbuka saat Anda menekan tombol rute tunduk pada kebijakannya sendiri.</li>
 </ul>
+<p>Permintaan ke layanan-layanan ini dapat menyertakan alamat IP Anda.</p>
 <p>Kami tidak menjual data pribadi Anda.</p>
 <h2>5. Penyimpanan dan penghapusan</h2>
-<p>Data disimpan selama akun aktif. Anda dapat menghapus akun lewat menu Profil di aplikasi (lihat halaman <a href="hapus-akun.html">Hapus Akun</a>). Akun yang masih memiliki saldo dompet, pesanan berjalan, atau pendapatan yang belum dicairkan perlu diselesaikan dulu sebelum dapat dihapus. Saat akun dihapus, profil, foto KTP dan selfie, daftar blokir, serta jasa Anda dihapus. Catatan transaksi, ulasan, laporan, dan percakapan terkait pesanan dapat dipertahankan sepanjang diperlukan untuk pembukuan, penyelesaian sengketa, dan kewajiban hukum.</p>
+<p>Data disimpan selama akun aktif. Anda dapat menghapus akun lewat menu Profil di aplikasi (lihat halaman <a href="hapus-akun.html">Hapus Akun</a>). Akun yang masih memiliki saldo dompet, pesanan berjalan, atau pendapatan yang belum dicairkan perlu diselesaikan dulu sebelum dapat dihapus. Saat akun dihapus, profil, foto KTP dan selfie, daftar blokir, serta jasa Anda dihapus. Salinan cadangan terenkripsi yang dibuat sebelum penghapusan akan terhapus otomatis paling lambat 8 hari kemudian. Catatan transaksi, ulasan, laporan, dan percakapan terkait pesanan dapat dipertahankan sepanjang diperlukan untuk pembukuan, penyelesaian sengketa, dan kewajiban hukum.</p>
 <h2>6. Keamanan</h2>
-<p>Data dikirim melalui koneksi terenkripsi (HTTPS) dan akses ke data dibatasi dengan aturan keamanan basis data. Namun tidak ada sistem yang sepenuhnya bebas risiko; jaga kerahasiaan sandi Anda.</p>
+<p>Data dikirim melalui koneksi terenkripsi (HTTPS) dan akses ke data dibatasi dengan aturan keamanan basis data. Foto KTP dan selfie disimpan dalam bentuk terenkripsi, dan salinan cadangan data juga terenkripsi. Namun tidak ada sistem yang sepenuhnya bebas risiko; jaga kerahasiaan sandi Anda.</p>
 <h2>7. Hak Anda</h2>
 <p>Sesuai peraturan pelindungan data pribadi yang berlaku di Indonesia, Anda berhak mengakses, memperbaiki, dan meminta penghapusan data Anda, serta menarik persetujuan. Hubungi kami di <b data-sj="email"></b>.</p>
 <h2>8. Anak-anak</h2>
