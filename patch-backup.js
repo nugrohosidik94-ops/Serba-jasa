@@ -39,7 +39,7 @@
       if (!j.runs.length) h += "<p>Belum ada backup tersimpan.</p>";
       j.runs.forEach(function (r) {
         h += '<div style="border:1px solid #ddd;border-radius:10px;padding:8px;margin-top:8px"><b>' + esc(wib(r.mulai)) + "</b><br>" + r.dokumen + " dokumen · " + mb(r.byte) +
-          '<br><button data-a="unduh" data-r="' + esc(r.run) + '" style="margin-top:6px;padding:6px 10px;border-radius:8px;border:1px solid #6d28d9;background:#fff;color:#6d28d9">Unduh (terenkripsi)</button></div>';
+          '<br><button data-a="unduh" data-r="' + esc(r.run) + '" style="margin-top:6px;padding:6px 10px;border-radius:8px;border:1px solid #6d28d9;background:#fff;color:#6d28d9">Unduh (terenkripsi)</button> <button data-a="periksa" data-r="' + esc(r.run) + '" style="margin-top:6px;padding:6px 10px;border-radius:8px;border:1px solid #15803d;background:#fff;color:#15803d">Periksa</button></div>';
       });
       tampil(h);
     } catch (e) { tampil('<p style="color:#b91c1c">' + esc(e.message) + "</p>"); }
@@ -88,6 +88,47 @@
     sibuk = false; muat();
   }
 
+
+  // Periksa: unduh potongan, buka di browser dengan kunci yang diketik (tidak dikirim ke mana pun), cocokkan jumlah dokumen.
+  async function periksa(run) {
+    if (sibuk) return;
+    var kt = prompt("Tempel kunci backup (BACKUP_KEY). Kunci hanya dipakai di browser ini dan tidak dikirim ke mana pun.");
+    if (!kt) return;
+    sibuk = true;
+    try {
+      var kb = Uint8Array.from(atob(kt.trim()), function (c) { return c.charCodeAt(0); });
+      if (kb.length !== 32) throw new Error("Kunci harus 32 byte (base64).");
+      var key = await crypto.subtle.importKey("raw", kb, "AES-GCM", false, ["decrypt"]);
+      tampil("Menyiapkan…");
+      var iz = await panggil("/admin/backup/izin", { run: run });
+      var hit = {}, total = 0, salah = 0;
+      for (var ci = 0; ci < iz.manifest.cols.length; ci++) {
+        var col = iz.manifest.cols[ci]; hit[col.c] = 0;
+        for (var k = 0; k < col.ch.length; k++) {
+          var n = col.ch[k][0];
+          var r = await fetch(BACKUP_URL + "/admin/backup/ambil", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ t: iz.token, ci: ci, n: n }) });
+          if (!r.ok) throw new Error("Potongan " + col.c + " #" + n + " gagal (" + r.status + ")");
+          var buf = new Uint8Array(await r.arrayBuffer());
+          try {
+            var p = await crypto.subtle.decrypt({ name: "AES-GCM", iv: buf.subarray(1, 13), additionalData: new TextEncoder().encode("sjbackup:v1:" + run + ":" + col.c + ":" + n) }, key, buf.subarray(13));
+            hit[col.c] += JSON.parse(new TextDecoder().decode(p)).length;
+          } catch (e) { salah++; }
+          total++;
+          if (total % 5 === 0) tampil("Memeriksa… " + total + " potongan");
+        }
+      }
+      if (salah) throw new Error(salah + " potongan gagal dibuka. Kunci salah atau data rusak.");
+      var h = '<p style="color:#15803d"><b>Berhasil dibuka.</b> Backup ' + esc(run) + "</p>", semua = true;
+      iz.manifest.cols.forEach(function (c) {
+        var cocok = hit[c.c] === c.total; if (!cocok) semua = false;
+        h += "<div>" + esc(c.c) + ": " + hit[c.c] + " dokumen " + (cocok ? "✓" : '<span style="color:#b91c1c">✗ (catatan ' + c.total + ")</span>") + (c.lewat ? ' <small style="color:#b91c1c">dilewati: ' + esc(c.lewat) + "</small>" : "") + "</div>";
+      });
+      h += '<p style="margin-top:8px">' + (semua ? "Semua koleksi cocok dengan catatan backup." : "Ada koleksi yang tidak cocok.") + '</p><button data-a="muat" style="padding:6px 10px;border-radius:8px;border:1px solid #6d28d9;background:#fff;color:#6d28d9">Kembali</button>';
+      tampil(h);
+    } catch (e) { tampil('<p style="color:#b91c1c">' + esc(e.message) + '</p><button data-a="muat" style="padding:6px 10px;border-radius:8px;border:1px solid #6d28d9;background:#fff;color:#6d28d9">Kembali</button>'); }
+    sibuk = false;
+  }
+
   function buka() {
     if (box) { box.remove(); box = null; return; }
     box = document.createElement("div");
@@ -97,7 +138,7 @@
     box.addEventListener("click", function (ev) {
       var t = ev.target.closest("button[data-a]"); if (!t) return;
       var a = t.getAttribute("data-a");
-      if (a === "tutup") { box.remove(); box = null; } else if (a === "jalan") jalan(); else if (a === "unduh") unduh(t.getAttribute("data-r"));
+      if (a === "tutup") { box.remove(); box = null; } else if (a === "jalan") jalan(); else if (a === "unduh") unduh(t.getAttribute("data-r")); else if (a === "periksa") periksa(t.getAttribute("data-r")); else if (a === "muat") muat();
     });
     document.body.appendChild(box);
     muat();
