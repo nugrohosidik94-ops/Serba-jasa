@@ -1,5 +1,5 @@
-/* patch-backup.js (v1) - tombol "Backup" di portal admin.
-   Hanya menambah satu tombol kecil melayang + jendela kecil. Tidak mengubah fungsi lain.
+/* patch-backup.js (v3) - menu "Backup data" di Pengaturan (profil) admin.
+   Hanya menambah satu baris menu di halaman Pengaturan admin + jendela kecil. Tidak mengubah fungsi lain.
    Pasang di admin.html SETELAH patch-biaya-tarik.js:  <script src="patch-backup.js"></script>
    Alamat Worker backup diisi di BACKUP_URL di bawah (atau lewat window.BACKUP_URL). */
 (function () {
@@ -91,7 +91,7 @@
   function buka() {
     if (box) { box.remove(); box = null; return; }
     box = document.createElement("div");
-    box.style.cssText = "position:fixed;left:12px;bottom:64px;z-index:9998;width:min(92vw,340px);max-height:70vh;overflow:auto;background:#fff;color:#111;border-radius:14px;box-shadow:0 8px 30px rgba(0,0,0,.3);padding:12px;font:14px system-ui,sans-serif";
+    box.style.cssText = "position:fixed;left:50%;top:50%;transform:translate(-50%,-50%);z-index:9998;width:min(92vw,360px);max-height:80vh;overflow:auto;background:#fff;color:#111;border-radius:14px;box-shadow:0 8px 30px rgba(0,0,0,.3);padding:12px;font:14px system-ui,sans-serif";
     box.innerHTML = '<div style="display:flex;justify-content:space-between;align-items:center"><b>Backup data</b><button data-a="tutup" style="border:0;background:none;font-size:18px">✕</button></div>' +
       '<p style="font-size:12px;color:#555;margin:6px 0">Salinan terenkripsi, otomatis tiap malam, disimpan 7 hari. File unduhan hanya bisa dibuka dengan kunci backup.</p><div id="sjbk-isi"></div>';
     box.addEventListener("click", function (ev) {
@@ -103,16 +103,27 @@
     muat();
   }
 
+  var IKON = '<svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="#fff" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><ellipse cx="12" cy="5" rx="8" ry="3"/><path d="M4 5v6c0 1.7 3.6 3 8 3s8-1.3 8-3V5M4 11v6c0 1.7 3.6 3 8 3s8-1.3 8-3v-6"/></svg>';
+
+  // Menambah satu baris "Backup data" ke halaman Pengaturan admin (di kartu yang memuat "Peran & Mode").
   function pasang() {
-    var u = user();
-    var tampilkan = !!(u && document.querySelector("nav, #n, #app"));
-    if (tampilkan && !btn) {
-      btn = document.createElement("button");
-      btn.textContent = "💾 Backup";
-      btn.style.cssText = "position:fixed;left:12px;bottom:12px;z-index:9997;padding:8px 12px;border-radius:20px;border:0;background:#6d28d9;color:#fff;font:600 13px system-ui,sans-serif;box-shadow:0 2px 8px rgba(0,0,0,.3)";
-      btn.addEventListener("click", buka);
-      document.body.appendChild(btn);
-    } else if (!tampilkan && btn) { btn.remove(); btn = null; if (box) { box.remove(); box = null; } }
+    try {
+      var adm = !!(typeof UD !== "undefined" && UD && UD.role === "admin" && user());
+      if (!adm) { if (box) { box.remove(); box = null; } return; }
+      var rows = document.querySelectorAll("main .pg-row, #m .pg-row");
+      var target = null;
+      rows.forEach(function (r) { if (!target && /Peran|Role/.test(r.textContent || "")) target = r; });
+      if (!target || !target.parentNode || target.parentNode.querySelector("[data-bk]")) return;
+      var d = document.createElement("div");
+      d.className = "pg-row"; d.setAttribute("data-bk", "1");
+      d.innerHTML = '<span class="pg-ic" style="--c:#6d28d9">' + IKON + '</span><div class="pg-t"><b>Backup data</b><small>Salinan terenkripsi, otomatis tiap malam</small></div><i class="pg-ch">\u203A</i>';
+      d.addEventListener("click", buka);
+      target.parentNode.appendChild(d);
+    } catch (e) { /* diam: jangan mengganggu tampilan lain */ }
   }
-  try { setInterval(pasang, 1500); } catch (e) {}
+
+  var prev = window.render;
+  if (typeof prev === "function") {
+    window.render = function () { var r = prev.apply(this, arguments); pasang(); return r; };
+  }
 })();
