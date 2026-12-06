@@ -2,6 +2,10 @@ name = "serba-jasa-pay"
 main = "worker.js"
 compatibility_date = "2025-01-01"
 workers_dev = true
+
+# Log Cloudflare tetap menyala setiap kali Worker di-deploy dari Git
+[observability]
+enabled = true
 # 03:00 WIB = 20:00 UTC. Cron pertama: pelepasan dana tiap 5 menit.
 [triggers]
 crons = ["*/5 * * * *", "0 20 * * *"]
