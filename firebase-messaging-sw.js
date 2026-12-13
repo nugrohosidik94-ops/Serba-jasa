@@ -8,7 +8,7 @@
     var asli = proto.showNotification;
     proto.showNotification = function (judul, opsi) {
       var o = Object.assign({}, opsi || {});
-      delete o.icon;
+      o.icon = "kosong.png";
       o.badge = "badge-sj.png";
       return asli.call(this, judul, o);
     };
