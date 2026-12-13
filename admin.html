@@ -7,7 +7,7 @@
   if(!("Notification" in window)||!navigator.serviceWorker)return;
   var N=window.Notification;
   function NS(title,opt){
-    opt=Object.assign({icon:"ikon-ungu-192.png",badge:"ikon-ungu-192.png"},opt||{});
+    opt=Object.assign({badge:"badge-sj.png"},opt||{});
     navigator.serviceWorker.ready
       .then(function(r){return r.showNotification(title,opt)})
       .catch(function(e){console.error(e)});

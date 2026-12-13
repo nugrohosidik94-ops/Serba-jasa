@@ -121,7 +121,7 @@ function banner(x){var b=document.createElement("div");b.className="wa-ban";
  document.body.appendChild(b);requestAnimationFrame(function(){requestAnimationFrame(function(){b.classList.add("on")})});
  setTimeout(done,6500)}
 function sistem(x,i){if(!("Notification" in window)||Notification.permission!=="granted"||!document.hidden||!navigator.serviceWorker)return;
- navigator.serviceWorker.ready.then(function(r){return r.showNotification("SERBA JASA",{body:x[0]+" "+x[1],icon:"ikon-ungu-192.png",badge:"ikon-ungu-192.png",tag:"sj-"+i,renotify:true,vibrate:[200,100,200]})}).catch(function(){})}
+ navigator.serviceWorker.ready.then(function(r){return r.showNotification("SERBA JASA",{body:x[0]+" "+x[1],badge:"badge-sj.png",tag:"sj-"+i,renotify:true,vibrate:[200,100,200]})}).catch(function(){})}
 function cek(){if(!isAdm()){seen=null;return}
  var n=T(function(){return notifs()})||[],keys=n.map(function(x){return x[1]});
  if(Date.now()<okAt||seen===null){seen=keys;if(seen===null||okAt===0)okAt=okAt||Date.now()+4000;return}

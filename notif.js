@@ -231,7 +231,7 @@
     if (window.SJ_PUSH_OK && judul === "SERBA JASA" && !uji) return;
     navigator.serviceWorker.getRegistration()
       .then(r => r || navigator.serviceWorker.ready)
-      .then(r => r.showNotification(judul, opsi))
+      .then(r => r.showNotification(judul, Object.assign({ badge: "badge-sj.png" }, opsi || {})))
       .catch(e => console.warn(e));
   }
   Pengganti.requestPermission = function () {

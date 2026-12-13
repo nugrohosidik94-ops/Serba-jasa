@@ -1,5 +1,5 @@
-const C = "serba-jasa-v13";
-const A = ["./", "index.html", "manifest.webmanifest", "ikon-ungu-192.png", "ikon-ungu-512.png", "logo.png"];
+const C = "serba-jasa-v15";
+const A = ["./", "index.html", "manifest.webmanifest", "ikon-ungu-192.png", "ikon-ungu-512.png", "logo.png", "badge-sj.png"];
 self.addEventListener("install", e => {
   e.waitUntil(caches.open(C).then(c => c.addAll(A)).then(() => self.skipWaiting()));
 });
@@ -31,8 +31,7 @@ self.addEventListener("push", e => {
   const title = n.title || "SERBA JASA";
   e.waitUntil(self.registration.showNotification(title, {
     body: n.body || "",
-    icon: n.icon || "ikon-ungu-192.png",
-    badge: n.badge || "ikon-ungu-192.png",
+    badge: "badge-sj.png",
     tag: n.tag || "serbajasa",
     renotify: true,
     vibrate: [200, 100, 200],
