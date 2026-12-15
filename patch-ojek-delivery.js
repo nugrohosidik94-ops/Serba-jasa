@@ -3,7 +3,9 @@
 try{
 const baru=[["Ojek","🏍️"],["Delivery","📦"]];
 if(typeof KAT!=="undefined"){
-  baru.forEach(k=>{if(!KAT.some(x=>x[0]===k[0]))KAT.push([k[0],k[1]]);if(typeof IK!=="undefined")IK[k[0]]=k[1]});
+  const svg=p=>`<svg class="i" viewBox="0 0 24 24" width="1em" height="1em" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">${p}</svg>`;
+  const ikon={Ojek:svg('<circle cx="5.5" cy="16.5" r="3"/><circle cx="18.5" cy="16.5" r="3"/><path d="M5.5 16.5l3-6h5l2.5 6M8.5 10.5L7.5 8H5M13.5 10.5L15 7h3M11 13h3"/>'),Delivery:svg('<path d="M12 3l8 4.5v9L12 21l-8-4.5v-9z"/><path d="M4 7.5l8 4.5 8-4.5M12 12v9"/>')};
+  baru.forEach(k=>{const ic=ikon[k[0]]||k[1];let e=KAT.find(x=>x[0]===k[0]);if(!e){e=[k[0],ic];KAT.push(e)}else e[1]=ic;if(typeof IK!=="undefined")IK[k[0]]=ic});
   if(typeof WARNA!=="undefined"){const ex=[["#e3f1ff","#0b5cab"],["#fff1d6","#8a5600"]];let i=0;while(WARNA.length<KAT.length)WARNA.push(ex[i++%2])}
 }
 const isO=k=>k==="Ojek",isD=k=>k==="Delivery",isT=k=>isO(k)||isD(k);
