@@ -8,7 +8,7 @@
   var PER = 100000;
   var TIERS = [{ n: 1, poin: 150, judul: "Jaket atau kaos" }, { n: 2, poin: 1500, judul: "Kulkas, mesin cuci, atau TV" }, { n: 3, poin: 15000, judul: "Motor matic" }];
   var STAT = { diajukan: "Diajukan", diproses: "Diproses", dikirim: "Dikirim", selesai: "Selesai", ditolak: "Ditolak" };
-  var GCA = [], CFGA = { aktif: true, tnc: "" }, unsub = [], mulaiOk = false, FIL = "diajukan", ERR = false, DET = null, MINOM = 500000;
+  var GCA = [], CFGA = { aktif: true, tnc: "" }, unsub = [], mulaiOk = false, FIL = "diajukan", ERR = false, MINOM = 500000;
   T(function () { var v = +localStorage.getItem("ga_min"); if (v >= 0 && localStorage.getItem("ga_min") !== null) MINOM = v; });
 
   function e2(s) { return String(s == null ? "" : s).replace(/[&<>"]/g, function (c) { return { "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" }[c]; }); }
@@ -55,14 +55,14 @@
     var hi = hari[dk(Date.now())], nx = TIERS.find(function (t) { return poin < t.poin; });
     var tr = ks.slice(0, 60).map(function (k) {
       var p = Math.floor(hari[k].jml / PER);
-      return '<div class="row" style="padding:6px 0;border-bottom:1px solid #eef0f3"><span>' + k + '<div class="mute">' + hari[k].n + ' pesanan · ' + rpf(hari[k].jml) + '</div></span><span style="text-align:right"><b>' + p + ' poin</b><div class="mute">hangus ' + rpf(hari[k].jml % PER) + '</div></span></div>';
+      return '<div class="row" style="padding:6px 0;border-bottom:1px solid #eef0f3"><span>' + k + '<div class="mute">' + hari[k].n + ' pesanan · ' + rpf(hari[k].jml) + '</div></span><span style="display:flex;align-items:center;gap:8px"><span style="min-width:34px;text-align:center;padding:3px 9px;border-radius:999px;font-weight:700;font-size:13px;color:#fff;background:' + (p > 0 ? "#16a34a" : "#cbd5e1") + '">+' + p + '</span><b>' + p + ' poin</b></span></div>';
     }).join("") || '<p class="mute">Belum ada pesanan yang terhitung.</p>';
     var po = os.slice(0, 30).map(function (o) {
       return '<div class="row" style="padding:6px 0;border-bottom:1px solid #eef0f3"><span>' + e2(o.jn) + '<div class="mute">#' + e2(o.id) + " · " + e2(o.cn) + " · " + new Date(wkt(o)).toLocaleDateString("id-ID") + '</div></span><b>' + rpf(o.h) + '</b></div>';
     }).join("");
     var kl = GCA.filter(function (c) { return c.uid === uid; }).map(function (c) { return klaimKartu(c, petaPoin()); }).join("") || '<p class="mute">Belum ada klaim.</p>';
     var link = wa(u.hp);
-    return '<button class="back" onclick="GAA.d(null)">‹ Kembali</button><h2>' + e2(namaU(uid)) + '</h2>' +
+    return '<button class="back" onclick="GAA.kembali()">‹ Kembali</button><h2>' + e2(namaU(uid)) + '</h2>' +
       '<div class="card"><div class="in"><div class="mute">' + e2(u.hp || "HP belum diisi") + (u.email ? " · " + e2(u.email) : "") + '</div>' +
       '<div class="mute">Penyedia: ' + e2(u.penyedia || "-") + " · KTP: " + e2(u.ktp || "-") + '</div>' +
       (link ? '<a class="btn s o" style="margin-top:8px;display:inline-block" href="' + link + '" target="_blank" rel="noopener">Hubungi lewat WhatsApp</a>' : "") + '</div></div>' +
@@ -109,7 +109,7 @@
 
   function halaman() {
     mulai();
-    if (DET) return detail(DET);
+    var dd = S.det; if (typeof dd === "string" && dd.indexOf("ga:") === 0) return detail(dd.slice(3));
     var pm = petaPoin();
     var daftar = GCA.filter(function (c) { return !FIL || c.st === FIL; });
     var fil = [["diajukan", "Diajukan"], ["diproses", "Diproses"], ["dikirim", "Dikirim"], ["selesai", "Selesai"], ["ditolak", "Ditolak"], ["", "Semua"]].map(function (x) {
@@ -136,7 +136,8 @@
 
   window.GAA = {
     f: function (s) { FIL = s; render(); },
-    d: function (u) { DET = u || null; render(); try { window.scrollTo(0, 0); } catch (e) { } },
+    d: function (u) { S.det = u ? "ga:" + u : null; render(); try { window.scrollTo(0, 0); } catch (e) { } },
+    kembali: function () { var i = history.state && history.state.i; if (i > 1) history.back(); else GAA.d(null); },
     min: function (v) { v = Math.max(0, Math.round(+v || 0)); MINOM = v; try { localStorage.setItem("ga_min", String(v)); } catch (e) { } render(); },
     st: async function (id, st) {
       try { await db.doc("giveaway/" + id).update({ st: st, au: Date.now(), ab: U.uid }); toast("Status diperbarui"); } catch (e) { toast(typeof err === "function" ? err(e) : "Gagal"); }
@@ -162,7 +163,6 @@
       if (U && UD && UD.role === "admin") {
         mulai();
         if (S.tab === "giveaway") return halaman();
-        DET = null;
       }
       var h = _v();
       if (typeof h !== "string" || !U || !UD || UD.role !== "admin") return h;
