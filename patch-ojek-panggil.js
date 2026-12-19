@@ -5,13 +5,13 @@
    -> pesanan dibuat dengan alur pesanan yang sudah ada (penyedia terima/tolak/tawar balik, chat, bayar, dst).
    Tidak ada tarif tawaran di awal lagi. Tidak butuh perubahan firestore.rules (memakai koleksi pesanan yang sama).
    Peta: Leaflet + OpenStreetMap. Saran lokasi: Photon (cadangan Nominatim), keduanya dari OpenStreetMap.
-   Sisi driver "permintaan siaran" (ojekreq) dimatikan lewat DRIVER_SIARAN = false karena pencari tidak lagi
-   membuat permintaan siaran; ubah ke true hanya kalau alur lama ingin dihidupkan kembali. */
+   Sisi driver "permintaan siaran" (ojekreq) dipakai Delivery (patch-kategori.js): setelah toko menerima pesanan makanan,
+   permintaan antar makanan dikirim ke ojek terdekat; yang menerima pertama mendapat pekerjaan, lalu pesanan ongkir dibuat. */
 (function () {
   "use strict";
   try {
     if (window.__ojekPanggil) return;
-    var DRIVER_SIARAN = false;
+    var DRIVER_SIARAN = true;     /* driver ojek menerima permintaan antar makanan dari Delivery (cn diawali "Makanan: ") */
     var FAKTOR = 1.3;                                  /* jarak jalan = jarak garis lurus x faktor */
     var R1 = 1, R2 = 3, TUNDA2 = 15000;                /* (alur lama) radius km dan tunda ring kedua */
     var TTL_REQ = 180000, TTL_LIHAT = 90000;
@@ -80,8 +80,11 @@
       var b = document.createElement("div");
       b.id = "pjb";
       b.style.cssText = "position:fixed;left:8px;right:8px;top:8px;z-index:10000;background:#fff;color:#111;border:2px solid #194ac8;border-radius:14px;padding:12px;box-shadow:0 8px 28px rgba(0,0,0,.35)";
-      b.innerHTML = '<b>🏍️ Permintaan ojek</b><div style="margin:6px 0">' + esc(k.r.cn || "Pencari") + " · <b>" + fk(k.d) + "</b> dari Anda · perjalanan ± " + fk(k.r.km) +
-        "<br>Tarif <b>" + rp(k.r.h) + '</b></div><div style="display:flex;gap:8px"><button class="btn y" id="pjb_ok" style="flex:1">Terima</button><button class="btn o" id="pjb_no" style="flex:1">Abaikan</button></div>';
+      var mk = String(k.r.cn || "").indexOf("Makanan: ") === 0;
+      b.innerHTML = (mk
+        ? '<b>🍽️ Antar makanan</b><div style="margin:6px 0">Ambil di toko <b>' + fk(k.d) + "</b> dari Anda · antar ± " + fk(k.r.km) + " · pemesan " + esc(String(k.r.cn).slice(9) || "Pencari")
+        : '<b>🏍️ Permintaan ojek</b><div style="margin:6px 0">' + esc(k.r.cn || "Pencari") + " · <b>" + fk(k.d) + "</b> dari Anda · perjalanan ± " + fk(k.r.km)) +
+        "<br>" + (mk ? "Ongkos" : "Tarif") + " <b>" + rp(k.r.h) + '</b></div><div style="display:flex;gap:8px"><button class="btn y" id="pjb_ok" style="flex:1">Terima</button><button class="btn o" id="pjb_no" style="flex:1">Abaikan</button></div>';
       document.body.appendChild(b);
       q("#pjb_ok").onclick = function () { terima(k.id); };
       q("#pjb_no").onclick = function () { D.ign[k.id] = 1; tutupBanner(); tampil(); };
@@ -95,7 +98,22 @@
       try {
         await db.doc("ojekreq/" + id).update({ st: "diambil", drv: U.uid, jid: String(j.id), dn: depan(UD.nama) });
         toast("Permintaan Anda terima. Menunggu pencari mengonfirmasi...");
+        pantau(id);
       } catch (e) { toast("Permintaan sudah diambil driver lain atau dibatalkan"); }
+    }
+    /* setelah pencari membuat pesanan (id sama), terima otomatis lewat fungsi bawaan */
+    function pantau(id) {
+      var selesai = false, un = null;
+      var stop = function () { selesai = true; if (un) { un(); un = null; } };
+      un = db.collection("pesanan").where("pen", "==", U.uid).where("at", "==", Number(id)).onSnapshot(function (s) {
+        if (selesai) return;
+        s.docs.forEach(function (d) {
+          var o = d.data();
+          if (o.st === "menunggu") { stop(); if (typeof ubahO === "function") ubahO(id, "diterima"); }
+          else if (o.st) stop();
+        });
+      }, function () { stop(); });
+      setTimeout(stop, 120000);
     }
     function mulai() {
       D.on = true; D.t0 = Date.now(); D.req = {};
@@ -499,6 +517,7 @@
     }
     try { if (typeof render === "function") render(); } catch (_) {}
 
-    window.__ojekPanggil = { kandidat: kandidat, D: D, harga: harga, kendaraan: kendaraan, dariPhoton: dariPhoton, dariNominatim: dariNominatim };
+    window.__ojekPanggil = { kandidat: kandidat, D: D, harga: harga, kendaraan: kendaraan, dariPhoton: dariPhoton, dariNominatim: dariNominatim,
+      cariTempat: cariTempat, alamatDari: alamatDari, ikon: ikon, FAKTOR: FAKTOR };
   } catch (e) { console.warn("patch-ojek-panggil", e); }
 })();
