@@ -11,7 +11,7 @@
   var NAMA = ["masuk", "daftar", "simpanJasa", "simpanRek", "simpanProfil", "simpanSandi",
     "kirimPesanan", "kirimUlasan", "kirimLaporan", "kirimLapAkun", "kirimBukti",
     "bayarOnline", "bayarSaldo", "tarikSemua", "tarikKomisi", "tarikDompet", "tarikKirim",
-    "mintaCair", "isiOnline", "konfSelesai", "terimaO", "tolakO", "cairOk"];
+    "mintaCair", "isiOnline", "konfSelesai", "terimaO", "tolakO", "cairOk", "sjSerah", "sjKode"];
 
   var OK_RE = /✓|berhasil|tersimpan|dikirim|diperbarui|disetujui|dikonfirmasi|terima kasih|selesai|lunas|diterima|ditolak|dibatalkan|dibuka|dihapus/i;
   var css = ".mph{transition:width .28s ease,padding .28s ease,border-radius .28s ease,background-color .2s ease,color .2s ease;" +
