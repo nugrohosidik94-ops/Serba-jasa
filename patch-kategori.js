@@ -140,14 +140,15 @@
         setTimeout(function () { try { st.map.invalidateSize(); } catch (_) {} }, 250);
       } else q("#sjp_m").innerHTML = '<p class="mute" style="padding:12px">Peta gagal dimuat. Anda masih bisa mengetik lokasi dan memilih dari saran.</p>';
 
-      var gps = function () {
-        if (!navigator.geolocation) { toast("Perangkat tidak mendukung lokasi"); return; }
+      var gps = function (diam) {
+        // diam = true: pencarian lokasi otomatis saat peta dibuka; jangan tampilkan galat (pengguna bisa mengetik atau mengetuk peta)
+        if (!navigator.geolocation) { if (!diam) toast("Perangkat tidak mendukung lokasi"); return; }
         navigator.geolocation.getCurrentPosition(function (p) { set(p.coords.latitude, p.coords.longitude, { rev: true, pindah: true }); },
-          function (e) { toast(e.code === 1 ? "Izin lokasi ditolak. Aktifkan izin lokasi atau ketik lokasi." : "Lokasi tidak tersedia. Ketik lokasi Anda."); },
+          function (e) { if (diam === true) return; toast(e.code === 1 ? "Izin lokasi ditolak. Aktifkan izin lokasi atau ketik lokasi." : "Lokasi tidak tersedia. Ketik lokasi Anda."); },
           { enableHighAccuracy: true, timeout: 15000 });
       };
       q("#sjp_x").onclick = tutup;
-      q("#sjp_gps").onclick = gps;
+      q("#sjp_gps").onclick = function () { gps(false); };
 
       var timer = null, urut = 0;
       inp.addEventListener("input", function () {
@@ -186,7 +187,7 @@
       };
       if (o.awal) set(o.awal.la, o.awal.lo, { teks: o.awal.txt });
       else if (awal) set(awal[0], awal[1], { rev: true });
-      else gps();
+      else gps(true);
     }
     window.sjPilihLokasi = pilihLokasi;
 
