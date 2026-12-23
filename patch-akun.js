@@ -41,7 +41,7 @@
           else throw e1;
         }
         SEL = null; LOADED = 0; toast(ok ? "Disetujui" : "Ditolak"); render();
-      } catch (e) { toast(err(e)); }
+      } catch (e) { toast(err(e) + " [v2: " + Object.keys(d).join(",") + (e && e.code ? " / " + e.code : "") + "]"); }
     };
   });
 
