@@ -723,6 +723,10 @@
     var _rl = render;
     render = function () { var r = _rl.apply(this, arguments); setTimeout(labelAntar, 0); return r; };
     setTimeout(labelAntar, 0);
+    try {
+      var _mo = new MutationObserver(function () { _mo.disconnect(); labelAntar(); _mo.observe(document.body, { childList: true, subtree: true }); });
+      _mo.observe(document.body, { childList: true, subtree: true });
+    } catch (_) {}
 
     window.__sjKat = { infoAntar: infoAntar, hasMenu: hasMenu, ongkir: ongkir, bersih: bersih, tokoList: tokoList, cartText: cartText, MENU: function () { return MENU; } };
     try { render(); } catch (_) {}
