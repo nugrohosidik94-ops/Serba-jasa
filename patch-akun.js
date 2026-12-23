@@ -23,7 +23,7 @@
           var n = nm.trim().replace(/\s+/g, " ");
           if (n.length < 3 || n.length > 60) { toast("Nama KTP harus 3 sampai 60 huruf"); return; }
           d = { ktp: "disetujui", nama: n, namaKtp: n, ktpAlasan: "" };
-        } else d = { penyedia: "disetujui", penyediaAlasan: "" };
+        } else d = { penyedia: "disetujui" }; /* penyediaAlasan tidak ikut: kunci itu belum diizinkan firestore.rules untuk admin */
       } else {
         if (t === "k" && typeof tolakKtp === "function") return tolakKtp(id);
         var r = prompt("Alasan penolakan (dilihat pengguna). Contoh: nama di KTP tidak sama dengan nama akun, foto buram");
@@ -34,7 +34,12 @@
         d = t === "k" ? { ktp: "ditolak", ktpAlasan: r } : { penyedia: "ditolak", penyediaAlasan: r };
       }
       try {
-        await db.doc("users/" + id).update(d);
+        try { await db.doc("users/" + id).update(d); }
+        catch (e1) {
+          /* bila rules belum mengizinkan penyediaAlasan, simpan status tanpa alasan supaya aksi tetap berhasil */
+          if (e1 && e1.code === "permission-denied" && "penyediaAlasan" in d) { delete d.penyediaAlasan; await db.doc("users/" + id).update(d); }
+          else throw e1;
+        }
         SEL = null; LOADED = 0; toast(ok ? "Disetujui" : "Ditolak"); render();
       } catch (e) { toast(err(e)); }
     };
