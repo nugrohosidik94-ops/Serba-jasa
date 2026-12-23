@@ -108,6 +108,8 @@
             h += '<div class="row" style="margin-top:8px;justify-content:flex-start"><button class="btn s y" onclick="sjKode(\'' + p.r.id + '\')">🔑 Lihat kode serah-terima</button></div>';
           return h;
         }
+        if (m === "p" && !antar(o) && /^Pesanan: /.test(String(o.catatan || "")) && /Ongkir Rp/.test(String(o.catatan || "")) && o.st !== "ditolak")
+          h += '<div class="mute" style="margin:6px 0">💰 Anda terima ± ' + rp(Math.round((+o.h || 0) * 0.9)) + ' (makanan ' + rp(+o.h || 0) + ' dikurangi komisi 10%). Ongkir dibayar pencari langsung ke ojek.</div>';
         if (m === "p" && antar(o) && o.st === "diterima" && pay(o) === "lunas") {
           return h + '<div class="sjk-nt">Setelah makanan diterima pencari, minta <b>kode 4 angka</b> dari pencari lalu masukkan di sini.' +
             '<input class="sjk-in" id="sjk_' + o.id + '" inputmode="numeric" maxlength="4" placeholder="••••" autocomplete="off">' +

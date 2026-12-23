@@ -241,9 +241,11 @@
       if (!DA && typeof UP !== "undefined" && UP) DA = { la: UP.la, lo: UP.lo, txt: "Lokasi saya" };
       return DA;
     }
+    /* Tarif ongkir TETAP aplikasi (sama untuk semua toko dan ojek). Ubah angka di sini bila perlu. */
+    var TARIF = { dasar: 8000, kmDasar: 3, perKm: 2500, bulat: 500 };
     function ongkir(j, d) {
-      var dasar = Math.round(+j.h || 0), pk = +j.bkm || 0, jr = d == null ? 0 : d * FAKTOR;
-      return Math.max(dasar, Math.round((dasar + pk * jr) / 500) * 500);
+      var jr = d == null ? 0 : d * FAKTOR, lebih = Math.max(0, jr - TARIF.kmDasar);
+      return Math.round((TARIF.dasar + lebih * TARIF.perKm) / TARIF.bulat) * TARIF.bulat;
     }
     var eta = function (d) { return Math.max(15, Math.round((10 + d * 3) / 5) * 5); };
 
@@ -297,7 +299,7 @@
     function deliveryHome() {
       var a = dAddr();
       return '<button class="back" onclick="S.cat=null;render()">‹ Kembali</button>' +
-        '<div class="hero2" style="padding:16px"><h2 style="margin:0">Delivery</h2><div style="opacity:.9;font-size:13px;margin-top:4px">Pesan makanan dan kebutuhan, diantar sampai rumah</div></div>' +
+        '<div class="hero2" style="padding:16px"><h2 style="margin:0">Pesan Antar</h2><div style="opacity:.9;font-size:13px;margin-top:4px">Pesan makanan dan kebutuhan, diantar sampai rumah</div></div>' +
         '<div class="card" style="margin-top:12px"><div class="in row"><div style="min-width:0"><div class="mute">Antar ke</div><b style="display:block;overflow:hidden;text-overflow:ellipsis;white-space:nowrap">' +
         (a ? esc(a.txt) : "Belum dipilih") + '</b></div><button class="btn s o" onclick="sjDAlamat()">' + (a ? "Ubah" : "Pilih alamat") + "</button></div></div>" +
         '<input id="dq" placeholder="Cari toko atau menu, mis. nasi goreng" value="' + esc(DF.q) + '" oninput="sjDQ(this.value)">' +
@@ -408,10 +410,10 @@
         '<div class="card"><div class="in row"><div style="min-width:0"><div class="mute">Antar ke</div><b style="display:block;overflow:hidden;text-overflow:ellipsis;white-space:nowrap">' +
         (a ? esc(a.txt) : "Belum dipilih") + '</b></div><button class="btn s o" onclick="sjDAlamat()">' + (a ? "Ubah" : "Pilih alamat") + "</button></div></div>" +
         '<input id="sjc_n" maxlength="60" placeholder="Catatan untuk toko (opsional), mis. tanpa pedas" value="' + esc(CART.note || "") + '">' +
-        '<div class="card"><div class="in"><div class="row"><span>Subtotal</span><b>' + rp(t.sub) + '</b></div><div class="row" style="margin-top:4px"><span>Ongkir' + (ojek ? " ojek" : "") +
+        '<div class="card"><div class="in"><div class="row"><span>Makanan</span><b>' + rp(t.sub) + '</b></div><div class="row" style="margin-top:4px"><span>Ongkir' + (ojek ? " ojek" : "") +
         (d != null ? " (" + fk(d) + ")" : "") + "</span><b>" + rp(og) + '</b></div><div class="row" style="margin-top:8px;font-size:17px"><b>Total</b><b class="price">' + rp(t.sub + og) + "</b></div></div></div>" +
         '<div class="mute" style="margin-bottom:8px">' + (ojek
-          ? "Ada dua pembayaran: makanan " + rp(t.sub) + " ke toko, lalu ongkir " + rp(og) + " ke ojek pengantar. Setelah toko menerima pesanan, ojek dicarikan otomatis (aplikasi jangan ditutup dulu). Dana ditahan sampai Anda mengonfirmasi."
+          ? "Total di atas sudah termasuk ongkir tetap. Bayar sekali setelah toko dan ojek menerima pesanan. Dana ditahan sampai makanan sampai dan Anda memberi kode serah-terima ke ojek."
           : "Bayar setelah toko menerima pesanan. Dana ditahan sampai Anda mengonfirmasi pesanan sudah sampai.") + "</div>" +
         '<button class="btn y" id="sjc_ok" style="width:100%">Pesan sekarang · ' + rp(t.sub + og) + "</button></div>";
       q("#sjc_b").onclick = function () { ov.remove(); updBar(); };
@@ -639,7 +641,7 @@
         var i = h.indexOf('<div id="res">');
         if (i < 0) return h;
         var b = S.kat === "Delivery"
-          ? '<button class="btn y" style="width:100%;margin:12px 0 4px" onclick="S.kat=\'\';S.cat=\'Delivery\';render()">Buka Delivery: toko dan menu</button>'
+          ? '<button class="btn y" style="width:100%;margin:12px 0 4px" onclick="S.kat=\'\';S.cat=\'Delivery\';render()">Buka Pesan Antar: toko dan menu</button>'
           : tombolTerdekat(S.kat);
         return h.slice(0, i) + b + h.slice(i);
       };
@@ -658,7 +660,7 @@
       if (typeof h !== "string" || !U) return h;
       J.filter(function (j) { return j.uid === U.uid && j.k === "Delivery"; }).forEach(function (j) {
         var a = '<button class="btn s o" onclick="bukaLoc(' + j.id + ')">';
-        h = h.split(a).join('<button class="btn s y" onclick="kelolaMenu(' + j.id + ')">Kelola menu</button>' + a);
+        h = h.split(a).join('<button class="btn s y" onclick="kelolaMenu(' + j.id + ')">Toko saya · Kelola menu</button>' + a);
       });
       return h;
     };
@@ -684,9 +686,15 @@
         if (del) { if (e.dataset.adel === undefined) e.dataset.adel = e.getAttribute("placeholder") || ""; e.setAttribute("placeholder", teksDel[id]); }
         else if (e.dataset.adel !== undefined && e.getAttribute("placeholder") === teksDel[id]) e.setAttribute("placeholder", e.dataset.adel);
       });
+      var fh = q("#fh"), fb = q("#fb"), fng = q("#fng");
+      [fh, fb].forEach(function (e) { if (e) e.style.display = del ? "none" : ""; });
+      if (fng && fng.parentNode) fng.parentNode.style.display = del ? "none" : "";
+      if (del) { if (fh) fh.value = TARIF.dasar; if (fb) fb.value = TARIF.perKm; if (fng) fng.checked = true; }
+      else if (k && k.dataset.wasdel) { if (fh) fh.value = ""; if (fb) fb.value = ""; }
+      if (k) k.dataset.wasdel = del ? "1" : "";
       if (del && !blok) {
         var fl = q("#fl");
-        if (fl) fl.insertAdjacentHTML("beforebegin", '<div id="dlx" class="mute" style="margin:0 0 10px">Setelah jasa disimpan, isi menu lewat Jasa saya, Kelola menu. Tanpa menu, jasa tampil sebagai layanan antar biasa.</div>');
+        if (fl) fl.insertAdjacentHTML("beforebegin", '<div id="dlx" class="mute" style="margin:0 0 10px">Ongkir dihitung otomatis dengan tarif tetap aplikasi. Setelah disimpan, isi menu lewat Jasa saya, Kelola menu.</div>');
       } else if (!del && blok) blok.remove();
     }
     document.addEventListener("change", function (e) { if (e.target && e.target.id === "fk") terapDel(); });

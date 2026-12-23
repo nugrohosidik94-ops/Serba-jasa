@@ -84,7 +84,7 @@
       b.innerHTML = (mk
         ? '<b>🍽️ Antar makanan</b><div style="margin:6px 0">Ambil di toko <b>' + fk(k.d) + "</b> dari Anda · antar ± " + fk(k.r.km) + " · pemesan " + esc(String(k.r.cn).slice(9) || "Pencari")
         : '<b>🏍️ Permintaan ojek</b><div style="margin:6px 0">' + esc(k.r.cn || "Pencari") + " · <b>" + fk(k.d) + "</b> dari Anda · perjalanan ± " + fk(k.r.km)) +
-        "<br>" + (mk ? "Ongkos" : "Tarif") + " <b>" + rp(k.r.h) + '</b></div><div style="display:flex;gap:8px"><button class="btn y" id="pjb_ok" style="flex:1">Terima</button><button class="btn o" id="pjb_no" style="flex:1">Abaikan</button></div>';
+        "<br>" + (mk ? "Ongkos tetap" : "Tarif") + " <b>" + rp(k.r.h) + '</b></div><div style="display:flex;gap:8px"><button class="btn y" id="pjb_ok" style="flex:1">Terima</button><button class="btn o" id="pjb_no" style="flex:1">Abaikan</button></div>';
       document.body.appendChild(b);
       q("#pjb_ok").onclick = function () { terima(k.id); };
       q("#pjb_no").onclick = function () { D.ign[k.id] = 1; tutupBanner(); tampil(); };
