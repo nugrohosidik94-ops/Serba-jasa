@@ -299,7 +299,7 @@
     function deliveryHome() {
       var a = dAddr();
       return '<button class="back" onclick="S.cat=null;render()">‹ Kembali</button>' +
-        '<div class="hero2" style="padding:16px"><h2 style="margin:0">Pesan Antar</h2><div style="opacity:.9;font-size:13px;margin-top:4px">Pesan makanan dan kebutuhan, diantar sampai rumah</div></div>' +
+        '<div class="hero2" style="padding:16px"><h2 style="margin:0">Food &amp; Drink</h2><div style="opacity:.9;font-size:13px;margin-top:4px">Pesan Antar · Pesan makanan dan kebutuhan, diantar sampai rumah</div></div>' +
         '<div class="card" style="margin-top:12px"><div class="in row"><div style="min-width:0"><div class="mute">Antar ke</div><b style="display:block;overflow:hidden;text-overflow:ellipsis;white-space:nowrap">' +
         (a ? esc(a.txt) : "Belum dipilih") + '</b></div><button class="btn s o" onclick="sjDAlamat()">' + (a ? "Ubah" : "Pilih alamat") + "</button></div></div>" +
         '<input id="dq" placeholder="Cari toko atau menu, mis. nasi goreng" value="' + esc(DF.q) + '" oninput="sjDQ(this.value)">' +
@@ -641,7 +641,7 @@
         var i = h.indexOf('<div id="res">');
         if (i < 0) return h;
         var b = S.kat === "Delivery"
-          ? '<button class="btn y" style="width:100%;margin:12px 0 4px" onclick="S.kat=\'\';S.cat=\'Delivery\';render()">Buka Pesan Antar: toko dan menu</button>'
+          ? '<button class="btn y" style="width:100%;margin:12px 0 4px" onclick="S.kat=\'\';S.cat=\'Delivery\';render()">Buka Food &amp; Drink: toko dan menu</button>'
           : tombolTerdekat(S.kat);
         return h.slice(0, i) + b + h.slice(i);
       };
@@ -698,10 +698,31 @@
       } else if (!del && blok) blok.remove();
     }
     document.addEventListener("change", function (e) { if (e.target && e.target.id === "fk") terapDel(); });
+    document.addEventListener("focusin", function (e) { if (e.target && e.target.id === "fk") labelAntar(); });
     if (typeof tambahView === "function") {
       var _tv = tambahView;
       tambahView = function () { setTimeout(terapDel, 0); return _tv.apply(this, arguments); };
     }
+
+    /* label tampilan saja: kategori "Delivery" tampil sebagai "Food & Drink" + sub "Pesan Antar" (nilai tersimpan tetap Delivery) */
+    function labelAntar() {
+      try {
+        document.querySelectorAll("button.kat").forEach(function (b) {
+          for (var n = b.firstChild; n; n = n.nextSibling) {
+            if (n.nodeType === 3 && n.nodeValue.trim() === "Delivery") { n.nodeValue = n.nodeValue.replace("Delivery", "Food & Drink"); if (!b.querySelector(".sjsub")) b.insertAdjacentHTML("beforeend", '<small class="sjsub" style="display:block;font-size:11px;opacity:.75">Pesan Antar</small>'); break; }
+          }
+        });
+        document.querySelectorAll("#fk option, .tag, .mute, b").forEach(function (e) {
+          if (e.children.length === 0 && e.textContent.trim() === "Delivery") {
+            if (e.tagName === "OPTION") e.value = "Delivery";
+            e.textContent = "Food & Drink";
+          }
+        });
+      } catch (_) {}
+    }
+    var _rl = render;
+    render = function () { var r = _rl.apply(this, arguments); setTimeout(labelAntar, 0); return r; };
+    setTimeout(labelAntar, 0);
 
     window.__sjKat = { infoAntar: infoAntar, hasMenu: hasMenu, ongkir: ongkir, bersih: bersih, tokoList: tokoList, cartText: cartText, MENU: function () { return MENU; } };
     try { render(); } catch (_) {}
