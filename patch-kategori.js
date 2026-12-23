@@ -707,9 +707,13 @@
     /* label tampilan saja: kategori "Delivery" tampil sebagai "Food & Drink" + sub "Pesan Antar" (nilai tersimpan tetap Delivery) */
     function labelAntar() {
       try {
-        document.querySelectorAll("button.kat").forEach(function (b) {
+        document.querySelectorAll("button.kat, button.kt, button.chip").forEach(function (b) {
           for (var n = b.firstChild; n; n = n.nextSibling) {
-            if (n.nodeType === 3 && n.nodeValue.trim() === "Delivery") { n.nodeValue = n.nodeValue.replace("Delivery", "Food & Drink"); if (!b.querySelector(".sjsub")) b.insertAdjacentHTML("beforeend", '<small class="sjsub" style="display:block;font-size:11px;opacity:.75">Pesan Antar</small>'); break; }
+            if (n.nodeType === 3 && /(^|\s)Delivery\s*$/.test(n.nodeValue)) {
+              n.nodeValue = n.nodeValue.replace(/Delivery(\s*)$/, "Food & Drink$1");
+              if (!b.classList.contains("chip") && !b.querySelector(".sjsub")) b.insertAdjacentHTML("beforeend", '<small class="sjsub" style="display:block;font-size:11px;opacity:.75">Pesan Antar</small>');
+              break;
+            }
           }
         });
         document.querySelectorAll("#fk option, .tag, .mute, b").forEach(function (e) {
