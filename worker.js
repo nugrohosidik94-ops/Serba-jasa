@@ -247,6 +247,9 @@ async function buat(env, req) {
     throw new HttpErr(409, "Pesanan ini tidak bisa dibayar sekarang.");
   const u = ((await getDoc(env, "users/" + uid)) || {}).data || {};
   if (u.blok) throw new HttpErr(403, "Akun diblokir.");
+  // [DELIVERY] makanan + ongkir ojek dibayar sekali lewat /antar/buat-transaksi (mencegah tagihan ganda)
+  if (String(o.catatan || "").startsWith(ANTAR) || (String(o.catatan || "").startsWith("Pesanan: ") && await cariOjekAntar(env, uid, oid)))
+    throw new HttpErr(409, "Pesanan Delivery dibayar sekali bersama ongkir. Gunakan tombol bayar di pesanan makanan.");
 
   const r = await hitung(env, o);
   if (!Number.isInteger(r.bayar) || r.bayar < 1) throw new HttpErr(409, "Nominal pesanan tidak valid.");
@@ -297,6 +300,9 @@ async function webhook(env, req) {
     // [ISI SALDO] refund/chargeback pada isi saldo: tandai perlu dicek manual, jangan lewat alur pesanan
     if (["refund", "partial_refund", "chargeback", "partial_chargeback"].includes(s.transaction_status) && g.st === "lunas" && g.tipe === "isi") {
       await updateDoc(env, tpath, {st: "perlu-cek", cat: "Midtrans melaporkan " + s.transaction_status + " pada isi saldo"});
+    } else if (["refund", "partial_refund", "chargeback", "partial_chargeback"].includes(s.transaction_status) && g.st === "lunas" && g.oid2) {
+      // [DELIVERY] refund pada pembayaran gabungan (makanan + ongkir): tandai perlu dicek manual oleh admin
+      await updateDoc(env, tpath, {st: "perlu-cek", cat: "Midtrans melaporkan " + s.transaction_status + " pada pembayaran Delivery (2 pesanan)"});
     } else if (["refund", "partial_refund", "chargeback", "partial_chargeback"].includes(s.transaction_status) && g.st === "lunas") {
       // Refund di dashboard Midtrans -> pesanan ikut ditandai refund jika dana belum masuk saldo penyedia.
       const full = s.transaction_status === "refund", ppath = "pesanan/" + g.oid;
@@ -319,6 +325,8 @@ async function webhook(env, req) {
   if (Math.round(Number(s.gross_amount)) !== g.amt) { await updateDoc(env, tpath, {st: "perlu-cek", cat: "nominal berbeda"}); return reply("ok", 200); }
   // [ISI SALDO] pembayaran isi saldo: kreditkan ke dompet
   if (g.tipe === "isi") { await isiLunas(env, b.order_id, g); return reply("ok", 200); }
+  // [DELIVERY] pembayaran gabungan makanan + ongkir ojek
+  if (g.oid2) { await lunasAntar(env, b.order_id, g); return reply("ok", 200); }
 
   const ppath = "pesanan/" + g.oid, p0 = await getDoc(env, ppath);
   const r = p0 ? await hitung(env, p0.data) : null;
@@ -337,6 +345,153 @@ async function webhook(env, req) {
     }
   });
   return reply("ok", 200);
+}
+
+// ================= [DELIVERY] Satu pembayaran: makanan (toko) + ongkir (ojek) =================
+// Dua pesanan tetap ada (pesanan makanan "Pesanan: ..." milik toko, pesanan ongkir "Antar makanan #<id makanan> | ..." milik ojek).
+// Satu tagihan Midtrans melunasi keduanya. Pelepasan dana (lepas) tetap per pesanan, jadi makanan masuk ke dompet toko dan
+// ongkir ke dompet ojek, masing-masing dengan komisinya. Kode serah-terima 4 angka diturunkan dari rahasia Worker
+// (tidak disimpan di database, tidak butuh aturan Firestore baru).
+const ANTAR = "Antar makanan #";
+const idAntar = (o) => { const m = /^Antar makanan #([A-Za-z0-9_-]{1,60})/.exec(String((o && o.catatan) || "")); return m ? m[1] : null; };
+
+// Pesanan ongkir ojek (berjalan) milik pencari untuk pesanan makanan fid; null bila belum ada.
+async function cariOjekAntar(env, uid, fid) {
+  const q = await query(env, "pesanan", [["cus", "EQUAL", uid], ["st", "EQUAL", "diterima"]]);
+  return q.find((d) => String(d.data.catatan || "").startsWith(ANTAR + fid) && idAntar(d.data) === String(fid)) || null;
+}
+
+async function antarBuat(env, req) {
+  if (!env.MIDTRANS_SERVER_KEY) throw new HttpErr(412, "Server Key Midtrans belum diatur.");
+  if (!env.MIDTRANS_CLIENT_KEY) throw new HttpErr(412, "Client Key Midtrans belum diatur.");
+  const uid = await authUid(env, req);
+  const body = await req.json().catch(() => ({}));
+  const fid = String(body.oid || "");
+  if (!/^[A-Za-z0-9_-]{1,60}$/.test(fid)) throw new HttpErr(400, "ID pesanan tidak valid.");
+  const fs = await getDoc(env, "pesanan/" + fid);
+  if (!fs) throw new HttpErr(404, "Pesanan tidak ditemukan.");
+  const f = fs.data;
+  if (f.cus !== uid) throw new HttpErr(403, "Bukan pesanan Anda.");
+  if (!String(f.catatan || "").startsWith("Pesanan: ")) throw new HttpErr(409, "Bukan pesanan makanan.");
+  const rs = await cariOjekAntar(env, uid, fid);
+  if (!rs) throw new HttpErr(409, "Ojek belum menerima antaran ini. Tunggu ojek, lalu bayar.");
+  const rid = rs.id, r = rs.data;
+  for (const o of [f, r]) {
+    if (o.st !== "diterima" || !["belum", "ditolak"].includes(o.pay || "belum")) throw new HttpErr(409, "Pesanan ini tidak bisa dibayar sekarang.");
+  }
+  const u = ((await getDoc(env, "users/" + uid)) || {}).data || {};
+  if (u.blok) throw new HttpErr(403, "Akun diblokir.");
+  const hf = await hitung(env, f), hr = await hitung(env, r);
+  const total = hf.bayar + hr.bayar;
+  if (!Number.isInteger(hf.bayar) || hf.bayar < 1 || !Number.isInteger(hr.bayar) || hr.bayar < 1) throw new HttpErr(409, "Nominal pesanan tidak valid.");
+  const out = (token, url) => ({token, url, clientKey: env.MIDTRANS_CLIENT_KEY, snapJs: SNAP(env) + "/snap/snap.js", total});
+
+  const lama = await query(env, "gwtrx", [["oid", "EQUAL", fid], ["st", "EQUAL", "menunggu"]]);
+  const pakai = lama.find((x) => x.data.uid === uid && x.data.oid2 === rid && x.data.amt === total && x.data.tok && Date.now() - x.data.at < 23 * 3600000);
+  if (pakai) return out(pakai.data.tok, pakai.data.url);
+
+  const orderId = `SJ-${fid}-${Date.now()}`;
+  const pm = (env.PAY_METHODS || "").split(",").map((x) => x.trim()).filter(Boolean);
+  const res = await fetch(SNAP(env) + "/snap/v1/transactions", {
+    method: "POST",
+    headers: {"Content-Type": "application/json", Accept: "application/json", Authorization: basic(env)},
+    body: JSON.stringify({
+      transaction_details: {order_id: orderId, gross_amount: total},
+      item_details: [
+        {id: fid, price: hf.bayar, quantity: 1, name: ("Makanan: " + String(f.jn || "Toko")).slice(0, 50)},
+        {id: rid, price: hr.bayar, quantity: 1, name: "Ongkir ojek"},
+      ],
+      customer_details: {first_name: String(f.cn || "Pelanggan").slice(0, 40), phone: f.hp || undefined},
+      expiry: {unit: "hours", duration: 24},
+      ...(pm.length ? {enabled_payments: pm} : {}),
+      callbacks: {finish: env.SITE_URL || undefined},
+    }),
+  });
+  const j = await res.json().catch(() => ({}));
+  if (!res.ok || !j.redirect_url) { console.error("Midtrans", res.status, JSON.stringify(j)); throw new HttpErr(502, "Gateway pembayaran gagal."); }
+  await setDoc(env, "gwtrx/" + orderId, {oid: fid, oid2: rid, uid, amt: total, st: "menunggu", at: Date.now(), tok: j.token, url: j.redirect_url});
+  return out(j.token, j.redirect_url);
+}
+
+// Webhook: kedua pesanan dilunasi bersama atau tidak sama sekali (selain itu transaksi ditandai perlu-cek).
+async function lunasAntar(env, orderId, g) {
+  const tpath = "gwtrx/" + orderId, fp = "pesanan/" + g.oid, rp = "pesanan/" + g.oid2;
+  const [f0, r0] = [await getDoc(env, fp), await getDoc(env, rp)];
+  const hf = f0 ? await hitung(env, f0.data) : null, hr = r0 ? await hitung(env, r0.data) : null;
+  await runTx(env, async (t) => {
+    const pkF = hf && hf.prev ? "pakai/" + hf.prev : null, pkR = hr && hr.prev ? "pakai/" + hr.prev : null;
+    const a = await t.get(tpath), f = await t.get(fp), r = await t.get(rp);
+    const xf = pkF ? await t.get(pkF) : null, xr = pkR ? await t.get(pkR) : null;
+    if (!a || a.data.st === "lunas") return;
+    const sah = (p, h, pk) => p && p.data.st === "diterima" && ["belum", "ditolak"].includes(p.data.pay || "belum") && h && !pk;
+    if (sah(f, hf, xf) && sah(r, hr, xr) && hf.bayar + hr.bayar === g.amt) {
+      const now = Date.now();
+      for (const [path, p, h, pk] of [[fp, f, hf, pkF], [rp, r, hr, pkR]]) {
+        t.update(path, {pay: "lunas", kom: h.kom, net: h.net, pot: h.pot, tp: now, via: "gateway", lp: true, ...(h.prev ? {prev: h.prev} : {})});
+        if (pk) t.set(pk, {uid: p.data.cus, oid: path.split("/")[1], at: now});
+      }
+      t.update(tpath, {st: "lunas", tp: now});
+    } else {
+      t.update(tpath, {st: "perlu-cek", cat: "dibayar tapi pesanan Delivery (makanan/ongkir) tidak bisa dilunasi otomatis (refund manual?)"});
+    }
+  });
+}
+
+async function kodeAntar(env, rid) {
+  const kunci = env.KODE_KEY || env.MIDTRANS_SERVER_KEY;
+  if (!kunci) throw new HttpErr(412, "Kunci kode belum diatur.");
+  const k = await crypto.subtle.importKey("raw", te.encode(kunci), {name: "HMAC", hash: "SHA-256"}, false, ["sign"]);
+  const sig = new Uint8Array(await crypto.subtle.sign("HMAC", k, te.encode("antar:" + rid)));
+  const n = ((sig[0] << 24) | (sig[1] << 16) | (sig[2] << 8) | sig[3]) >>> 0;
+  return String(n % 10000).padStart(4, "0");
+}
+
+// Pencari melihat kode serah-terima (hanya setelah pesanan ongkir lunas).
+async function antarKode(env, req) {
+  const uid = await authUid(env, req);
+  const body = await req.json().catch(() => ({}));
+  const rid = String(body.oid || "");
+  if (!/^[A-Za-z0-9_-]{1,60}$/.test(rid)) throw new HttpErr(400, "ID pesanan tidak valid.");
+  const rs = await getDoc(env, "pesanan/" + rid);
+  if (!rs || !idAntar(rs.data)) throw new HttpErr(404, "Pesanan antar tidak ditemukan.");
+  const r = rs.data;
+  if (r.cus !== uid) throw new HttpErr(403, "Bukan pesanan Anda.");
+  if (r.st !== "diterima" || r.pay !== "lunas") throw new HttpErr(409, "Kode tersedia setelah pesanan dibayar.");
+  return {kode: await kodeAntar(env, rid)};
+}
+
+// Ojek memasukkan kode dari pencari: kedua pesanan selesai, lalu dana dilepas oleh lepasOtomatis (maks. 5 menit).
+const KODE_BATAS = 5;
+async function antarSerah(env, req) {
+  const uid = await authUid(env, req);
+  const body = await req.json().catch(() => ({}));
+  const rid = String(body.oid || ""), kode = String(body.kode || "").trim();
+  if (!/^[A-Za-z0-9_-]{1,60}$/.test(rid)) throw new HttpErr(400, "ID pesanan tidak valid.");
+  if (!/^\d{4}$/.test(kode)) throw new HttpErr(400, "Kode terdiri dari 4 angka.");
+  const rs = await getDoc(env, "pesanan/" + rid), fid = rs && idAntar(rs.data);
+  if (!rs || !fid) throw new HttpErr(404, "Pesanan antar tidak ditemukan.");
+  const r = rs.data;
+  if (r.pen !== uid) throw new HttpErr(403, "Bukan pesanan Anda.");
+  if (r.st !== "diterima" || r.pay !== "lunas") throw new HttpErr(409, "Pesanan belum dibayar atau sudah selesai.");
+  if ((r.kg || 0) >= KODE_BATAS) throw new HttpErr(429, "Kode salah terlalu sering. Hubungi admin lewat laporan.");
+  const benar = await kodeAntar(env, rid);
+  if (kode !== benar) {
+    await updateDoc(env, "pesanan/" + rid, {kg: (r.kg || 0) + 1});
+    throw new HttpErr(403, "Kode salah. Sisa percobaan: " + Math.max(0, KODE_BATAS - (r.kg || 0) - 1) + ".");
+  }
+  const fp = "pesanan/" + fid, rp = "pesanan/" + rid;
+  let tolak = "";
+  await runTx(env, async (t) => {
+    tolak = "";
+    const p = await t.get(rp), f = await t.get(fp);
+    if (!p || p.data.st !== "diterima" || p.data.pay !== "lunas") { tolak = "Pesanan sudah selesai atau berubah."; return; }
+    if (!f || f.data.cus !== p.data.cus || f.data.st !== "diterima" || f.data.pay !== "lunas") { tolak = "Pesanan makanan belum lunas atau sudah berubah. Hubungi admin."; return; }
+    const now = Date.now();
+    t.update(rp, {st: "selesai", ts: now, kc: now, ks: true});
+    t.update(fp, {st: "selesai", ts: now, kc: now, ks: true});
+  });
+  if (tolak) throw new HttpErr(409, tolak);
+  return {ok: true};
 }
 
 // ---------- Pelepasan dana ke dompet penyedia ----------
@@ -617,8 +772,18 @@ async function refund(env, req) {
   if (o.via !== "gateway") throw new HttpErr(409, "Pesanan ini tidak dibayar lewat payment gateway.");
   if (o.st !== "diterima" || o.pay !== "lunas") throw new HttpErr(409, "Hanya pesanan diterima dan lunas yang bisa direfund.");
   if (["saldo", "dicairkan"].includes(o.cair)) throw new HttpErr(409, "Dana sudah diteruskan ke penyedia.");
-  const trx = (await query(env, "gwtrx", [["oid", "EQUAL", oid], ["st", "EQUAL", "lunas"]]))[0];
+  const trx = (await query(env, "gwtrx", [["oid", "EQUAL", oid], ["st", "EQUAL", "lunas"]]))[0]
+    || (await query(env, "gwtrx", [["oid2", "EQUAL", oid], ["st", "EQUAL", "lunas"]]))[0];
   if (!trx) throw new HttpErr(409, "Transaksi gateway tidak ditemukan.");
+  // [DELIVERY] transaksi gabungan: kedua pesanan harus belum diteruskan dan keduanya ikut direfund
+  const pasang = trx.data.oid2 ? [String(trx.data.oid), String(trx.data.oid2)] : [oid];
+  if (pasang.length > 1) {
+    for (const x of pasang) {
+      const d = x === oid ? ps : await getDoc(env, "pesanan/" + x);
+      if (!d || d.data.pay !== "lunas" || d.data.st !== "diterima" || ["saldo", "dicairkan"].includes(d.data.cair))
+        throw new HttpErr(409, "Salah satu pesanan Delivery sudah berjalan atau diteruskan. Tangani manual.");
+    }
+  }
   const orderId = trx.id, amount = trx.data.amt;
   if (!Number.isInteger(amount) || amount < 1) throw new HttpErr(409, "Nominal transaksi tidak valid.");
 
@@ -645,9 +810,12 @@ async function refund(env, req) {
   }
 
   await runTx(env, async (t) => {
-    const p = await t.get(ppath), g = await t.get("gwtrx/" + orderId);
-    if (!p || p.data.pay !== "lunas") return;
-    t.update(ppath, {pay: "refund", trf: Date.now(), rfby: uid, ...(p.data.st === "diterima" ? {st: "dibatalkan"} : {})});
+    const g = await t.get("gwtrx/" + orderId);
+    for (const x of pasang) {
+      const px = "pesanan/" + x, p = await t.get(px);
+      if (!p || p.data.pay !== "lunas") continue;
+      t.update(px, {pay: "refund", trf: Date.now(), rfby: uid, ...(p.data.st === "diterima" ? {st: "dibatalkan"} : {})});
+    }
     if (g && g.data.st === "lunas") t.update("gwtrx/" + orderId, {st: "refund", tr: Date.now()});
   });
   return {ok: true};
@@ -697,6 +865,7 @@ async function pinAtur(env, req) {
   const b = await req.json().catch(() => ({}));
   cekFormatPin(b.pin);
   await bacaUser(env, uid);
+  await wajibMasuk(env, req);
   const salt = newSalt(), h = await pbkdf2hex(String(b.pin), salt);
   let sudah = false;
   await runTx(env, async (t) => {
@@ -732,6 +901,7 @@ async function pinUbah(env, req) {
   cekFormatPin(b.baru);
   if (String(b.baru) === String(b.lama)) throw new HttpErr(400, "PIN baru harus berbeda dari PIN lama.");
   await bacaUser(env, uid);
+  await wajibMasuk(env, req);
   await periksaPin(env, uid, b.lama);
   const salt = newSalt(), h = await pbkdf2hex(String(b.baru), salt);
   await updateDoc(env, "pin/" + uid, {h, s: salt, g: 0, k: 0, at: Date.now()});
@@ -746,6 +916,111 @@ async function pinReset(env, req) {
   await runTx(env, async (t) => { if (await t.get("pin/" + target)) t.delete("pin/" + target); });
   await setDoc(env, "pinlog/" + Date.now(), {admin: uid, target, at: Date.now()});
   return {ok: true};
+}
+
+// ---------- Verifikasi 2 langkah pengguna lewat kode email ----------
+// Berlaku hanya bila dokumen otp/_cfg berisi wajib = true DAN secret BREVO_KEY serta MAIL_FROM terisi (supaya salah
+// pengaturan tidak mengunci semua pengguna). Admin dikecualikan: admin memakai Authenticator.
+// Data kode ada di otp/{uid}; aplikasi tidak boleh membaca atau menulisnya (hanya Worker). Kode disimpan sebagai hash.
+const OTP_MENIT = 5, OTP_MAX = 5, OTP_JEDA = 60000, OTP_PER_HARI = 10, OTP_SESI = 3;
+const OTP_UNTUK = {masuk: "masuk ke akun", tarik: "menarik saldo", rekening: "mengganti rekening"};
+const otpHash = (uid, untuk, kode) => sha512hex("otp:" + uid + ":" + untuk + ":" + kode);
+async function otpKonteks(env, req) {
+  const m = /^Bearer (.+)$/.exec(req.headers.get("Authorization") || "");
+  const c = await verifyIdTokenClaims(env, m && m[1]);
+  const u = ((await getDoc(env, "users/" + c.sub)) || {}).data || {};
+  let wajib = false;
+  if (u.role !== "admin" && env.BREVO_KEY && env.MAIL_FROM) {
+    const cfg = await getDoc(env, "otp/_cfg");
+    wajib = !!cfg && cfg.data.wajib === true;
+  }
+  return {uid: c.sub, at: c.auth_time, email: c.email || "", wajib};
+}
+const otpSudahMasuk = (d, at) => !!d && Array.isArray(d.data.ats) && d.data.ats.includes(at);
+const samarEmail = (e) => String(e).replace(/^(.{1,2})[^@]*/, "$1***");
+async function otpStatus(env, req) {
+  const k = await otpKonteks(env, req);
+  if (!k.wajib) return {wajib: false, ok: true};
+  return {wajib: true, ok: otpSudahMasuk(await getDoc(env, "otp/" + k.uid), k.at), email: samarEmail(k.email)};
+}
+async function otpKirim(env, req) {
+  const k = await otpKonteks(env, req);
+  const b = await req.json().catch(() => ({}));
+  const untuk = String(b.untuk || "");
+  if (!Object.hasOwn(OTP_UNTUK, untuk)) throw new HttpErr(400, "Permintaan tidak valid.");
+  if (!k.wajib) throw new HttpErr(409, "Verifikasi 2 langkah belum diwajibkan.");
+  if (!k.email) throw new HttpErr(409, "Akun ini tidak punya email. Hubungi admin.");
+  const kode = String(crypto.getRandomValues(new Uint32Array(1))[0] % 1000000).padStart(6, "0");
+  const h = await otpHash(k.uid, untuk, kode);
+  let hasil = "ok", tunggu = 0;
+  await runTx(env, async (t) => {
+    hasil = "ok"; tunggu = 0;
+    const d = await t.get("otp/" + k.uid), x = d ? d.data : {}, now = Date.now(), hari = Math.floor(now / 864e5);
+    if (x.kunci > now) { hasil = "kunci"; tunggu = x.kunci - now; return; }
+    if (now - (x.kirim || 0) < OTP_JEDA) { hasil = x.p === untuk && x.h && x.exp > now ? "masih" : "jeda"; tunggu = OTP_JEDA - (now - x.kirim); return; }
+    const n = x.hari === hari ? x.n || 0 : 0;
+    if (n >= OTP_PER_HARI) { hasil = "habis"; return; }
+    t.set("otp/" + k.uid, {h, p: untuk, exp: now + OTP_MENIT * 60000, g: x.g || 0, kunci: 0, kirim: now, hari, n: n + 1, ats: x.ats || []});
+  });
+  if (hasil === "masih") return {ok: true, email: samarEmail(k.email), sudahDikirim: true};
+  if (hasil === "kunci") throw new HttpErr(429, "Terlalu banyak salah. Coba lagi dalam " + Math.ceil(tunggu / 60000) + " menit.");
+  if (hasil === "jeda") throw new HttpErr(429, "Tunggu " + Math.ceil(tunggu / 1000) + " detik sebelum meminta kode lagi.");
+  if (hasil === "habis") throw new HttpErr(429, "Batas kode hari ini habis. Coba lagi besok.");
+  const res = await fetch("https://api.brevo.com/v3/smtp/email", {
+    method: "POST",
+    headers: {"api-key": env.BREVO_KEY, "Content-Type": "application/json", Accept: "application/json"},
+    body: JSON.stringify({
+      sender: {name: "SERBA JASA", email: env.MAIL_FROM},
+      to: [{email: k.email}],
+      subject: kode + " adalah kode verifikasi SERBA JASA",
+      textContent: "Kode untuk " + OTP_UNTUK[untuk] + ": " + kode + "\n\nBerlaku " + OTP_MENIT + " menit. Jangan berikan kode ini kepada siapa pun, termasuk yang mengaku admin.\nBila Anda tidak memintanya, segera ganti sandi.",
+    }),
+  }).catch((e) => ({ok: false, status: String(e)}));
+  if (!res.ok) {
+    console.error("Brevo", res.status);
+    await updateDoc(env, "otp/" + k.uid, {kirim: 0, h: ""});
+    throw new HttpErr(502, "Email gagal dikirim. Coba lagi nanti.");
+  }
+  return {ok: true, email: samarEmail(k.email)};
+}
+// Periksa kode dan catat kegagalan. Kode hanya bisa dipakai sekali dan hanya untuk keperluan yang diminta.
+async function periksaOtp(env, k, untuk, masukan) {
+  const kode = String(masukan || "").replace(/\D/g, "");
+  if (kode.length !== 6) throw new HttpErr(400, "Masukkan kode 6 angka dari email.");
+  const h = await otpHash(k.uid, untuk, kode);
+  let hasil = "ok", sisa = 0;
+  await runTx(env, async (t) => {
+    hasil = "ok"; sisa = 0;
+    const d = await t.get("otp/" + k.uid), now = Date.now();
+    if (!d) { hasil = "mati"; return; }
+    const x = d.data;
+    if (x.kunci > now) { hasil = "kunci"; return; }
+    if (!x.h || x.p !== untuk || x.exp < now) { hasil = "mati"; return; }
+    if (x.h !== h) {
+      const g = (x.g || 0) + 1;
+      if (g >= OTP_MAX) { hasil = "kunci"; t.update("otp/" + k.uid, {g: 0, h: "", kunci: now + TFA_KUNCI}); }
+      else { hasil = "salah"; sisa = OTP_MAX - g; t.update("otp/" + k.uid, {g}); }
+      return;
+    }
+    const ats = untuk === "masuk" ? [k.at, ...(x.ats || []).filter((v) => v !== k.at)].slice(0, OTP_SESI) : x.ats || [];
+    t.update("otp/" + k.uid, {h: "", g: 0, ats});
+  });
+  if (hasil === "mati") throw new HttpErr(409, "Kode sudah tidak berlaku. Minta kode baru.");
+  if (hasil === "kunci") throw new HttpErr(429, "Terlalu banyak salah. Coba lagi dalam 15 menit.");
+  if (hasil === "salah") throw new HttpErr(403, "Kode salah. Sisa percobaan: " + sisa + ".");
+}
+async function otpVerifikasi(env, req) {
+  const k = await otpKonteks(env, req);
+  const b = await req.json().catch(() => ({}));
+  if (k.wajib) await periksaOtp(env, k, "masuk", b.kode);
+  return {ok: true};
+}
+// Penjaga aksi uang: login ini harus sudah lolos verifikasi. Mengembalikan konteks untuk memeriksa kode aksi.
+async function wajibMasuk(env, req) {
+  const k = await otpKonteks(env, req);
+  if (k.wajib && !otpSudahMasuk(await getDoc(env, "otp/" + k.uid), k.at))
+    throw new HttpErr(403, "Verifikasi 2 langkah diperlukan. Muat ulang aplikasi lalu masukkan kode dari email.");
+  return k;
 }
 
 // ---------- Pengecekan rekening ke bank (Midtrans Iris) ----------
@@ -816,7 +1091,9 @@ async function rekening(env, req) {
   if (u.rek && u.rekOk === true && u.rekKunciSampai > now)
     throw new HttpErr(423, "Rekening terkunci sampai " + new Date(u.rekKunciSampai).toLocaleDateString("id-ID") + ".", "kunci");
   if (REK_WAJIB_KTP && u.role !== "admin" && u.ktp !== "disetujui") throw new HttpErr(403, "KTP belum diverifikasi admin.", "ktp");
+  const k = await wajibMasuk(env, req);
   await periksaPin(env, uid, b.pin);
+  if (k.wajib) await periksaOtp(env, k, "rekening", b.otp);
 
   const bankIn = parts[0].trim(), nomor = parts[1].replace(/[\s.\-]/g, ""), nama = parts[2].trim().replace(/\s+/g, " ");
   const lama = String(u.rek || "").split("|");
@@ -854,7 +1131,9 @@ async function tarik(env, req) {
   if (u.rt && Date.now() < u.rt + JEDA_REK) throw new HttpErr(403, "Rekening baru diganti. Penarikan bisa diajukan lagi sekitar " + Math.ceil((u.rt + JEDA_REK - Date.now()) / 3600000) + " jam lagi.");
   // Opsional (variabel WAJIB_REK_OK = "1"): rekening lama yang belum dicek ke bank tidak bisa dipakai menarik saldo.
   if (env.WAJIB_REK_OK === "1" && u.rekOk !== true) throw new HttpErr(403, "Rekening belum diverifikasi bank. Verifikasi dulu di bagian Rekening penarikan saldo.");
+  const k = await wajibMasuk(env, req);
   await periksaPin(env, uid, b.pin);
+  if (k.wajib) await periksaOtp(env, k, "tarik", b.otp);
   const tid = String(Date.now()) + Math.floor(Math.random() * 1000), mid = "t_" + tid, now = Date.now();
   let kurang = false;
   await runTx(env, async (t) => {
@@ -1049,6 +1328,9 @@ export default {
     try {
       if (req.method === "POST" && url.pathname === "/buat-transaksi") return reply(await buat(env, req), 200, cors);
       if (req.method === "POST" && url.pathname === "/webhook") return await webhook(env, req);
+      if (req.method === "POST" && url.pathname === "/antar/buat-transaksi") return reply(await antarBuat(env, req), 200, cors);
+      if (req.method === "POST" && url.pathname === "/antar/kode") return reply(await antarKode(env, req), 200, cors);
+      if (req.method === "POST" && url.pathname === "/antar/serah") return reply(await antarSerah(env, req), 200, cors);
       if (req.method === "POST" && url.pathname === "/refund") return reply(await refund(env, req), 200, cors);
       if (req.method === "POST" && url.pathname === "/pin/status") return reply(await pinStatus(env, req), 200, cors);
       if (req.method === "POST" && url.pathname === "/pin/atur") return reply(await pinAtur(env, req), 200, cors);
@@ -1062,6 +1344,9 @@ export default {
       if (req.method === "POST" && url.pathname === "/admin/2fa/aktifkan") return reply(await admin2faAktifkan(env, req), 200, cors);
       if (req.method === "POST" && url.pathname === "/admin/2fa/verifikasi") return reply(await admin2faVerifikasi(env, req), 200, cors);
       if (req.method === "POST" && url.pathname === "/admin/2fa/lanjut") return reply(await admin2faLanjut(env, req), 200, cors);
+      if (req.method === "POST" && url.pathname === "/2fa/status") return reply(await otpStatus(env, req), 200, cors);
+      if (req.method === "POST" && url.pathname === "/2fa/kirim") return reply(await otpKirim(env, req), 200, cors);
+      if (req.method === "POST" && url.pathname === "/2fa/verifikasi") return reply(await otpVerifikasi(env, req), 200, cors);
       if (req.method === "POST" && url.pathname === "/kyc/kirim") return reply(await kycKirim(env, req), 200, cors);
       if (req.method === "POST" && url.pathname === "/admin/kyc/lihat") return reply(await kycLihat(env, req), 200, cors);
       if (req.method === "GET" && url.pathname === "/") return reply("Serba Jasa pay: aktif", 200);
