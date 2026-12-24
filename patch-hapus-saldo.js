@@ -67,7 +67,9 @@
       '<button class="btn" id="hbtn" disabled style="margin-top:8px;background:#B3382C;color:#fff;border:0" onclick="hapusAkun2()">Hapus akun saya</button>' +
       '<button class="btn o" style="margin-top:8px" onclick="document.getElementById(\'hpsov\').remove()">Batal</button></div>';
     document.body.appendChild(o);
-    var chk = function () { document.getElementById("hbtn").disabled = !(ok && document.getElementById("hpw").value && document.getElementById("hkf").value.trim() === "HAPUS"); };
+        var adaPw = auth.currentUser.providerData.some(function (p) { return p.providerId === "password"; });
+    if (!adaPw) document.getElementById("hpw").style.display = "none";
+    var chk = function () { document.getElementById("hbtn").disabled = !(ok && (!adaPw || document.getElementById("hpw").value) && document.getElementById("hkf").value.trim() === "HAPUS"); };
     document.getElementById("hpw").oninput = chk;
     document.getElementById("hkf").oninput = chk;
   };
@@ -77,7 +79,9 @@
     var pw = document.getElementById("hpw").value;
     try {
       var u = auth.currentUser;
-      await u.reauthenticateWithCredential(firebase.auth.EmailAuthProvider.credential(u.email, pw));
+      if (u.providerData.some(function (p) { return p.providerId === "password"; }))
+        await u.reauthenticateWithCredential(firebase.auth.EmailAuthProvider.credential(u.email, pw));
+      else await u.reauthenticateWithPopup(new firebase.auth.GoogleAuthProvider());
       await pindahSisaSaldo();                       /* harus sebelum users/{uid} dihapus */
       var b = db.batch();
       J.filter(function (j) { return j.uid === u.uid; }).forEach(function (j) { b.delete(db.doc("jasa/" + j.id)); });
