@@ -540,6 +540,30 @@ async function sapuHarian(env) {
   }
 }
 
+// ---------- Pembersihan sisa data akun yang sudah dihapus (PIN, data kode email, QRIS penerima) ----------
+// Aplikasi tidak boleh menghapus pin/otp sendiri (bisa dipakai melewati PIN), jadi Worker yang membersihkannya.
+// Hanya dokumen milik akun yang users/{uid}-nya sudah tidak ada dan tidak berubah lebih dari 1 hari. otp/_cfg tidak disentuh.
+const SISA_KOLEKSI = ["pin", "otp", "terima"], SISA_BATAS = 1000;
+async function bersihkanAkunHapus(env, now = Date.now()) {
+  const calon = [];
+  for (const c of SISA_KOLEKSI) {
+    const rows = await api(env, ":runQuery", {structuredQuery: {from: [{collectionId: c}], select: {fields: [{fieldPath: "__name__"}]}, limit: SISA_BATAS}});
+    for (const r of rows) {
+      if (!r.document) continue;
+      const uid = idOf(r.document.name);
+      if (uid.startsWith("_") || now - Date.parse(r.document.updateTime) < 86400000) continue;
+      calon.push({uid, nama: r.document.name});
+    }
+  }
+  if (!calon.length) return {hapus: 0};
+  const uids = [...new Set(calon.map((x) => x.uid))];
+  const j = await api(env, ":batchGet", {documents: uids.map((u) => `${root(env)}/users/${u}`), mask: {fieldPaths: ["role"]}});
+  const hilang = new Set(j.filter((x) => x.missing).map((x) => idOf(x.missing)));
+  const writes = calon.filter((x) => hilang.has(x.uid)).slice(0, 400).map((x) => ({delete: x.nama}));
+  if (writes.length) await api(env, ":commit", {writes});
+  return {hapus: writes.length};
+}
+
 // ---------- Pembersihan chat: hapus chat pesanan yang sudah selesai/dibatalkan lebih dari 7 hari ----------
 // Pesanan dan catatan keuangan TIDAK dihapus (dipertahankan untuk pembukuan). Dibatasi per hari agar muat batas subrequest Workers.
 const CHAT_UMUR = 7 * 86400000, CHAT_CEK = 15, CHAT_HAPUS = 8;
@@ -1359,7 +1383,7 @@ export default {
   },
   async scheduled(event, env, ctx) {
     ctx.waitUntil(event.cron === "0 20 * * *"
-      ? sapuHarian(env).catch((e) => console.error("sapuHarian", e)).then(() => bersihkanChat(env)).catch((e) => console.error("bersihkanChat", e))
+      ? bersihkanAkunHapus(env).catch((e) => console.error("bersihkanAkunHapus", e)).then(() => sapuHarian(env)).catch((e) => console.error("sapuHarian", e)).then(() => bersihkanChat(env)).catch((e) => console.error("bersihkanChat", e))
       : lepasOtomatis(env).catch((e) => console.error("lepasOtomatis", e)).then(() => migrasiKyc(env)).catch((e) => console.error("migrasiKyc", e)));
   },
 };
