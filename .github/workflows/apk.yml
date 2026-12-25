@@ -1,0 +1,34 @@
+name: Buat APK
+on:
+  workflow_dispatch:
+env:
+  # GANTI dengan alamat aplikasi Anda yang sekarang
+  APP_URL: https://nugrohosidik94-ops.github.io/Serba-jasa/
+jobs:
+  apk:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/setup-node@v4
+        with: { node-version: 22 }
+      - uses: actions/setup-java@v4
+        with: { distribution: temurin, java-version: 21 }
+      - name: Siapkan proyek
+        run: |
+          mkdir www && echo "<p>SERBA JASA</p>" > www/index.html
+          npm init -y
+          npm install @capacitor/core@7 @capacitor/cli@7 @capacitor/android@7 @capacitor/local-notifications@7 @capacitor-community/background-geolocation@1.2.26
+          cat > capacitor.config.json <<JSON
+          {"appId":"id.serbajasa.app","appName":"SERBA JASA","webDir":"www",
+           "server":{"url":"$APP_URL"},"android":{"useLegacyBridge":true}}
+          JSON
+          npx cap add android
+          for p in ACCESS_COARSE_LOCATION ACCESS_FINE_LOCATION FOREGROUND_SERVICE FOREGROUND_SERVICE_LOCATION POST_NOTIFICATIONS; do
+            sed -i "s#</manifest>#    <uses-permission android:name=\"android.permission.$p\" />\n</manifest>#" android/app/src/main/AndroidManifest.xml
+          done
+          npx cap sync android
+      - name: Build
+        run: cd android && chmod +x gradlew && ./gradlew assembleDebug
+      - uses: actions/upload-artifact@v4
+        with:
+          name: serba-jasa-apk
+          path: android/app/build/outputs/apk/debug/app-debug.apk
