@@ -2,8 +2,8 @@ name: Buat APK
 on:
   workflow_dispatch:
 env:
-  # GANTI dengan alamat aplikasi Anda yang sekarang
-    APP_URL: https://serba-jasa.web.app/
+  APP_URL: https://serba-jasa.web.app/
+  APP_ID: id.serbajasa.app
 jobs:
   apk:
     runs-on: ubuntu-latest
@@ -18,17 +18,45 @@ jobs:
           npm init -y
           npm install @capacitor/core@7 @capacitor/cli@7 @capacitor/android@7 @capacitor/local-notifications@7 @capacitor-community/background-geolocation@1.2.26
           cat > capacitor.config.json <<JSON
-          {"appId":"id.serbajasa.app","appName":"SERBA JASA","webDir":"www",
-           "server":{"url":"$APP_URL"},"android":{"useLegacyBridge":true}}
+          {"appId":"$APP_ID","appName":"SERBA JASA","webDir":"www",
+           "server":{"url":"$APP_URL"},
+           "android":{"useLegacyBridge":true,"adjustMarginsForEdgeToEdge":"force"}}
           JSON
           npx cap add android
           for p in ACCESS_COARSE_LOCATION ACCESS_FINE_LOCATION FOREGROUND_SERVICE FOREGROUND_SERVICE_LOCATION POST_NOTIFICATIONS; do
             sed -i "s#</manifest>#    <uses-permission android:name=\"android.permission.$p\" />\n</manifest>#" android/app/src/main/AndroidManifest.xml
           done
+          sed -i "s/compileSdkVersion = .*/compileSdkVersion = 36/; s/targetSdkVersion = .*/targetSdkVersion = 36/" android/variables.gradle
+          echo "android.suppressUnsupportedCompileSdk=36" >> android/gradle.properties
+          sed -i "s/versionCode 1$/versionCode $GITHUB_RUN_NUMBER/; s/versionName \"1.0\"/versionName \"1.0.$GITHUB_RUN_NUMBER\"/" android/app/build.gradle
           npx cap sync android
+      - name: Pasang ikon aplikasi
+        run: |
+          curl -fsSL "${APP_URL}icon-512.png" -o ikon.png
+          res=android/app/src/main/res
+          rm -rf $res/mipmap-anydpi-v26
+          for d in mdpi:48 hdpi:72 xhdpi:96 xxhdpi:144 xxxhdpi:192; do
+            for n in ic_launcher ic_launcher_round; do
+              convert ikon.png -resize ${d#*:}x${d#*:} $res/mipmap-${d%:*}/$n.png
+            done
+          done
       - name: Build
-        run: cd android && chmod +x gradlew && ./gradlew assembleDebug
+        run: cd android && chmod +x gradlew && ./gradlew assembleDebug bundleRelease
+      - name: Tanda tangani AAB
+        env:
+          KS_B64: ${{ secrets.KEYSTORE_B64 }}
+          KS_PASS: ${{ secrets.KEYSTORE_PASSWORD }}
+        run: |
+          test -n "$KS_B64" || { echo "Secret KEYSTORE_B64 belum diisi"; exit 1; }
+          printf '%s' "$KS_B64" | base64 -d > "$RUNNER_TEMP/upload.jks"
+          jarsigner -keystore "$RUNNER_TEMP/upload.jks" -storepass:env KS_PASS \
+            -signedjar serba-jasa.aab android/app/build/outputs/bundle/release/app-release.aab upload
+          jarsigner -verify serba-jasa.aab
       - uses: actions/upload-artifact@v4
         with:
           name: serba-jasa-apk
           path: android/app/build/outputs/apk/debug/app-debug.apk
+      - uses: actions/upload-artifact@v4
+        with:
+          name: serba-jasa-playstore-aab
+          path: serba-jasa.aab
