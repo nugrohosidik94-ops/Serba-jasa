@@ -32,6 +32,7 @@ jobs:
           npx cap sync android
       - name: Pasang ikon aplikasi
         run: |
+          sudo apt-get update && sudo apt-get install -y imagemagick
           curl -fsSL "${APP_URL}icon-512.png" -o ikon.png
           res=android/app/src/main/res
           rm -rf $res/mipmap-anydpi-v26
