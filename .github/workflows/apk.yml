@@ -3,7 +3,7 @@ on:
   workflow_dispatch:
 env:
   # GANTI dengan alamat aplikasi Anda yang sekarang
-  APP_URL: https://nugrohosidik94-ops.github.io/Serba-jasa/
+    APP_URL: https://serba-jasa.web.app/
 jobs:
   apk:
     runs-on: ubuntu-latest
