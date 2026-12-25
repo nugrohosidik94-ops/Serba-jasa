@@ -96,6 +96,7 @@
   '.sps-b1{background:#ffc400;color:#0a2fa0;box-shadow:0 8px 20px rgba(0,0,0,.25)}' +
   '.sps-b2{background:rgba(255,255,255,.14);color:#fff;border:2px solid #fff!important}' +
   '.sps-cta button:active{transform:scale(.97)}' +
+       'body:has(#sps) #n{visibility:hidden}' +
   '@media (prefers-reduced-motion:reduce){#sps *{animation-duration:.01s!important;animation-delay:0s!important}}';
 
   var LOGO_SVG = '<svg viewBox="0 0 100 100" fill="none"><path d="M18 52 50 24l32 28" stroke="#0a2fa0" stroke-width="7" stroke-linecap="round" stroke-linejoin="round"/><path d="M26 50v30h48V50" stroke="#0a2fa0" stroke-width="7" stroke-linejoin="round"/><circle cx="50" cy="52" r="10" fill="#ffc400"/><path d="M44 58l12-12" stroke="#0a2fa0" stroke-width="5" stroke-linecap="round"/></svg>';
