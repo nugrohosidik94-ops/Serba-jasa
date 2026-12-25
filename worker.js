@@ -473,24 +473,27 @@ async function antarSerah(env, req) {
   const r = rs.data;
   if (r.pen !== uid) throw new HttpErr(403, "Bukan pesanan Anda.");
   if (r.st !== "diterima" || r.pay !== "lunas") throw new HttpErr(409, "Pesanan belum dibayar atau sudah selesai.");
-  if ((r.kg || 0) >= KODE_BATAS) throw new HttpErr(429, "Kode salah terlalu sering. Hubungi admin lewat laporan.");
   const benar = await kodeAntar(env, rid);
-  if (kode !== benar) {
-    await updateDoc(env, "pesanan/" + rid, {kg: (r.kg || 0) + 1});
-    throw new HttpErr(403, "Kode salah. Sisa percobaan: " + Math.max(0, KODE_BATAS - (r.kg || 0) - 1) + ".");
-  }
   const fp = "pesanan/" + fid, rp = "pesanan/" + rid;
-  let tolak = "";
+  // Hitungan salah dan penyelesaian dalam SATU transaksi, supaya tebakan serentak tidak bisa melewati batas.
+  let tolak = "", status = 409;
   await runTx(env, async (t) => {
-    tolak = "";
+    tolak = ""; status = 409;
     const p = await t.get(rp), f = await t.get(fp);
     if (!p || p.data.st !== "diterima" || p.data.pay !== "lunas") { tolak = "Pesanan sudah selesai atau berubah."; return; }
+    const salah = p.data.kg || 0;
+    if (salah >= KODE_BATAS) { status = 429; tolak = "Kode salah terlalu sering. Hubungi admin lewat laporan."; return; }
+    if (kode !== benar) {
+      t.update(rp, {kg: salah + 1});
+      status = 403; tolak = "Kode salah. Sisa percobaan: " + (KODE_BATAS - salah - 1) + ".";
+      return;
+    }
     if (!f || f.data.cus !== p.data.cus || f.data.st !== "diterima" || f.data.pay !== "lunas") { tolak = "Pesanan makanan belum lunas atau sudah berubah. Hubungi admin."; return; }
     const now = Date.now();
     t.update(rp, {st: "selesai", ts: now, kc: now, ks: true});
     t.update(fp, {st: "selesai", ts: now, kc: now, ks: true});
   });
-  if (tolak) throw new HttpErr(409, tolak);
+  if (tolak) throw new HttpErr(status, tolak);
   return {ok: true};
 }
 
