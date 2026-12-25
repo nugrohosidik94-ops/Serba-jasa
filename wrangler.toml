@@ -14,7 +14,7 @@ crons = ["*/5 * * * *", "0 20 * * *"]
 FIREBASE_PROJECT = "serba-jasa"
 MIDTRANS_ENV = "sandbox"                 # ganti "production" saat live
 MIDTRANS_CLIENT_KEY = "Mid-client-Nq6MtfK6hqZW9ki7"                 # Client Key Midtrans (boleh publik)
-SITE_URL = "https://nugrohosidik94-ops.github.io/Serba-jasa/"
+SITE_URL = "https://serba-jasa.web.app/"
 ALLOW_ORIGINS = "https://nugrohosidik94-ops.github.io,https://serba-jasa.web.app,https://serba-jasa.firebaseapp.com"
 AUTO_RELEASE = "konfirmasi"              # "konfirmasi" = tunggu pelanggan konfirmasi atau 2 hari
 PAY_METHODS = ""                         # kosong = semua metode, atau mis. "qris,gopay,bca_va"
