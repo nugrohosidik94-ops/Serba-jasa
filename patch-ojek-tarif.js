@@ -12,7 +12,7 @@
 
     var teks = {
       fn: ["Nama layanan, mis. Ojek motor area Magelang kota"],
-      fh: ["Tarif dasar / minimum per perjalanan (Rp)"],
+      fh: ["Tarif dasar per perjalanan (Rp)"],
       fb: ["Tarif per km (Rp)"]
     };
     function ganti(id, ojek) {
@@ -31,7 +31,7 @@
         fl.insertAdjacentHTML("beforebegin",
           '<div id="ojx"><select id="okd"><option>Motor</option><option>Mobil</option></select>' +
           '<input id="opl" maxlength="12" autocapitalize="characters" placeholder="Plat nomor, mis. AB 1234 XY">' +
-          '<div class="mute" style="margin:-4px 0 10px">Tarif dasar berlaku sebagai tarif minimum. Jarak dihitung dari titik jemput.</div></div>');
+          '<div class="mute" style="margin:-4px 0 10px">Harga = tarif dasar + (tarif per km × jarak jemput ke tujuan).</div></div>');
       } else if (!ojek && blok) {
         blok.remove();
       }
