@@ -46,7 +46,12 @@ window.sjBack=function(){mundur()};
 /* Siapkan cadangan riwayat saat layar disentuh (Chrome mengabaikan riwayat yang dibuat tanpa sentuhan) */
 function siapkan(){var i=(history.state&&history.state.sjb)||0;while(i<8){i++;history.pushState({sjb:i},"")}}
 document.addEventListener("click",siapkan,true);
+/* TES sementara: tampil sekali saat menu Profil ditekan */
+var dites=false;document.addEventListener("click",function(e){
+ if(dites||!e.target.closest||!e.target.closest('[data-k=profil],#n button[onclick*="profil"]'))return;
+ dites=true;setTimeout(function(){toast("TES v4 aktif, riwayat: "+history.length)},600)},true);
 window.addEventListener("popstate",function(){
+ toast("TES: tombol kembali diterima"); // sementara
  if(abaikan){abaikan=false;return}
  var ada=false;try{ada=mundur()}catch(e){console.error(e)}
  if(ada)return;
