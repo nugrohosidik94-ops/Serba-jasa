@@ -2,6 +2,7 @@
 (function(){
 "use strict";
 if(window.SJ_ADMIN)return;
+var ulang;
 var SKIP=/^(q|orders|msg|oid)$/,ST=[],lock=false,abaikan=false;
 
 /* ---------- Riwayat halaman ---------- */
@@ -53,6 +54,8 @@ window.addEventListener("popstate",function(){
  toast("Tekan sekali lagi untuk keluar");
  var i=(history.state&&history.state.sjb)||0;
  if(i){abaikan=true;history.go(-i)}
+ /* lewat 2 detik tanpa tekan lagi: pasang ulang, supaya keluar selalu perlu 2 kali tekan */
+ clearTimeout(ulang);ulang=setTimeout(siapkan,2000);
 });
 
 /* ---------- Tombol Menu tengah ---------- */
