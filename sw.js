@@ -1,7 +1,7 @@
-const C = "serba-jasa-v15";
+const C = "serba-jasa-v16";
 const A = ["./", "index.html", "manifest.webmanifest", "ikon-ungu-192.png", "ikon-ungu-512.png", "logo.png", "badge-sj.png"];
 self.addEventListener("install", e => {
-  e.waitUntil(caches.open(C).then(c => c.addAll(A)).then(() => self.skipWaiting()));
+  e.waitUntil(caches.open(C).then(c => c.addAll(A.map(u => new Request(u, { cache: "reload" })))).then(() => self.skipWaiting()));
 });
 self.addEventListener("activate", e => {
   e.waitUntil(caches.keys().then(k => Promise.all(k.filter(x => x !== C).map(x => caches.delete(x)))).then(() => self.clients.claim()));
@@ -10,7 +10,8 @@ self.addEventListener("fetch", e => {
   const r = e.request;
   if (r.method !== "GET" || new URL(r.url).origin !== location.origin) return;
   e.respondWith(
-    fetch(r).then(res => {
+    // no-cache: selalu tanyakan ke server apakah file sudah berubah
+    fetch(r, { cache: "no-cache" }).then(res => {
       // Simpan hanya respons sukses (bukan 404/500 atau respons parsial)
       if (res.ok && res.status === 200) {
         const cp = res.clone();
