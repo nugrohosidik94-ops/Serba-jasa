@@ -22,12 +22,12 @@ body nav#sjn2.sjn button.mid span{width:54px;height:54px;margin:0 auto 2px;borde
 body nav#sjn2.sjn button.mid svg{width:27px;height:27px;margin:0}
 body nav#sjn2.sjn button.mid.on{color:#1d4ed8}
 body nav#sjn2.sjn i{position:absolute;top:0;left:50%;margin-left:6px;min-width:16px;height:16px;border-radius:8px;background:#ef4444;color:#fff;font:700 10px/16px sans-serif;padding:0 3px}
-.sjs{position:fixed;inset:0;z-index:99;background:rgba(5,14,39,.5);display:flex;align-items:flex-end;justify-content:center}
-.sjs>div{background:var(--card);color:var(--ink);width:100%;max-width:480px;border-radius:24px 24px 0 0;
+.sjsheet{position:fixed;inset:0;z-index:99;background:rgba(5,14,39,.5);display:flex;align-items:flex-end;justify-content:center}
+.sjsheet>div{background:var(--card);color:var(--ink);width:100%;max-width:480px;border-radius:24px 24px 0 0;
  padding:18px 14px calc(18px + env(safe-area-inset-bottom,0px));display:grid;grid-template-columns:repeat(3,1fr);gap:10px}
-.sjs button{position:relative;border:1px solid var(--line);background:none;color:inherit;border-radius:18px;padding:14px 4px;font:inherit;font-size:12.5px;font-weight:600;cursor:pointer}
-.sjs svg{width:28px;height:28px;display:block;margin:0 auto 6px;color:#2563eb}
-.sjs i{position:absolute;top:6px;right:12px;min-width:18px;height:18px;border-radius:9px;background:#ef4444;color:#fff;font:700 11px/18px sans-serif}`;
+.sjsheet button{position:relative;border:1px solid var(--line);background:none;color:inherit;border-radius:18px;padding:14px 4px;font:inherit;font-size:12.5px;font-weight:600;cursor:pointer}
+.sjsheet svg{width:28px;height:28px;display:block;margin:0 auto 6px;color:#2563eb}
+.sjsheet i{position:absolute;top:6px;right:12px;min-width:18px;height:18px;border-radius:9px;background:#ef4444;color:#fff;font:700 11px/18px sans-serif}`;
 document.head.appendChild(st);
 
 var P={home:'M3 11 12 3l9 8M5 10v10h5v-6h4v6h5V10',cari:'M11 4a7 7 0 1 0 0 14 7 7 0 0 0 0-14M16 16l5 5',
@@ -41,8 +41,8 @@ function jumlah(k){try{
 function badge(n){return n?"<i>"+n+"</i>":""}
 
 function lembar(items){
- if(document.querySelector(".sjs"))return;
- var o=document.createElement("div");o.className="ad-sheet sjs";var box=document.createElement("div");o.appendChild(box);
+ if(document.querySelector(".sjsheet"))return;
+ var o=document.createElement("div");o.className="ad-sheet sjsheet";var box=document.createElement("div");o.appendChild(box);
  items.forEach(function(x){var b=document.createElement("button");b.innerHTML=ic(x[0],x[1])+x[2]+badge(jumlah(x[0]));
   b.onclick=function(){o.remove();go(x[0])};box.appendChild(b)});
  o.onclick=function(e){if(e.target===o)o.remove()};document.body.appendChild(o)}

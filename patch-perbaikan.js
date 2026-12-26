@@ -20,7 +20,7 @@ render=function(){_r();try{catat()}catch(e){console.error(e)}};
 function terlihat(e){return e.getClientRects().length>0&&getComputedStyle(e).visibility!=="hidden"}
 /* Mundur satu langkah. false = sudah di beranda */
 function mundur(){
- var ov=document.querySelector("#sjm,.sjs,.pg-sh,.ad-sheet,#hpsov,#tlkov");
+ var ov=document.querySelector("#sjmenu,#sjm,.sjsheet,.pg-sh,.ad-sheet,#hpsov,#tlkov");
  if(ov){ov.remove();return true}
  var t=[].slice.call(document.querySelectorAll("button,a")).filter(function(e){
   return /^(‹\s*)?(Kembali|Tutup)$/.test(e.textContent.trim())&&terlihat(e)});
@@ -57,11 +57,11 @@ window.addEventListener("popstate",function(){
 
 /* ---------- Tombol Menu tengah ---------- */
 function bukaMenu(){
- var lama=document.getElementById("sjm");if(lama){lama.remove();return}
+ var lama=document.getElementById("sjmenu");if(lama){lama.remove();return}
  var p=S.role==="p",all=NAV[S.role].slice();
  if(p&&!all.some(function(x){return x[0]==="tambah"}))all.push(["tambah","➕","Tambah jasa"]);
  var utama=p?["home","pesanan","chat","profil"]:["home","cari","chat","profil"];
- var o=document.createElement("div");o.id="sjm";
+ var o=document.createElement("div");o.id="sjmenu";
  o.style.cssText="position:fixed;top:0;left:0;right:0;bottom:0;z-index:2147483000;background:rgba(5,14,39,.55);display:flex;align-items:flex-end;justify-content:center";
  var box=document.createElement("div");
  box.style.cssText="background:var(--card,#fff);width:100%;max-width:480px;border-radius:24px 24px 0 0;padding:18px 14px calc(24px + env(safe-area-inset-bottom,0px));display:grid;grid-template-columns:repeat(3,1fr);gap:10px";
