@@ -44,18 +44,21 @@ function mundur(){
  return false}
 window.sjBack=function(){mundur()};
 
-/* Siapkan cadangan riwayat saat layar disentuh (Chrome mengabaikan riwayat yang dibuat tanpa sentuhan) */
-function siapkan(){var i=(history.state&&history.state.sjb)||0;while(i<8){i++;history.pushState({sjb:i},"")}}
+/* Satu riwayat untuk tiap langkah, dibuat saat layar disentuh (riwayat tanpa sentuhan bisa dilompati Android) */
+function dalam(){return(history.state&&history.state.sjb)||0}
+function perlu(){return Math.max(1,ST.length)+(document.querySelector("#sjmenu,#sjm,.sjsheet,.pg-sh,.ad-sheet,#hpsov,#tlkov")?1:0)}
+function selaraskan(){var i=dalam(),n=perlu();while(i<n){i++;history.pushState({sjb:i},"")}}
+function siapkan(){setTimeout(selaraskan,0)}
 document.addEventListener("click",siapkan,true);
 window.addEventListener("popstate",function(){
  if(abaikan){abaikan=false;return}
  var ada=false;try{ada=mundur()}catch(e){console.error(e)}
- if(ada)return;
+ var i=dalam();
+ if(ada){if(!i)history.pushState({sjb:1},"");return}
  toast("Tekan sekali lagi untuk keluar");
- var i=(history.state&&history.state.sjb)||0;
  if(i){abaikan=true;history.go(-i)}
- /* lewat 2 detik tanpa tekan lagi: pasang ulang, supaya keluar selalu perlu 2 kali tekan */
- clearTimeout(ulang);ulang=setTimeout(siapkan,2000);
+ /* lewat 2 detik tanpa tekan lagi: pasang ulang */
+ clearTimeout(ulang);ulang=setTimeout(selaraskan,2000);
 });
 
 /* ---------- Tombol Menu tengah ---------- */
