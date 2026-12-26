@@ -59,9 +59,9 @@ nav button.on{color:var(--teal);font-weight:800}
 #splash .logo{width:72px;height:72px;font-size:28px;border-radius:20px}
 #splash h1{margin:10px 0 0;font-size:26px;letter-spacing:1px}
 #splash p{margin:0;opacity:.85}
-</style><link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/leaflet@1.9.4/dist/leaflet.css" integrity="sha256-p4NxAoJBhIIN+hmNHrzRCf9tD/miZyoHS5obTRR9BMY=" crossorigin="anonymous">
+</style><link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/leaflet@1.9.4/dist/leaflet.css" integrity="sha256-p4NxAoJBhIIN+hmNHrzRCf9tD/miZyoHS5obTRR9BMY=" crossorigin="anonymous" media="print" onload="this.media='all'">
 <script src="gw.js"></script>
-<script src="https://cdn.jsdelivr.net/npm/leaflet@1.9.4/dist/leaflet.js" integrity="sha256-20nQCchB9co0qIjJZRGuk2/Z9VM+kNiyxNV1lvTlZBo=" crossorigin="anonymous"></script><script>if(!window.L)document.write('<script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js" integrity="sha256-20nQCchB9co0qIjJZRGuk2/Z9VM+kNiyxNV1lvTlZBo=" crossorigin="anonymous"><\/script>')</script>
+<script defer src="https://cdn.jsdelivr.net/npm/leaflet@1.9.4/dist/leaflet.js" integrity="sha256-20nQCchB9co0qIjJZRGuk2/Z9VM+kNiyxNV1lvTlZBo=" crossorigin="anonymous"></script>
 <link rel="manifest" href="manifest.webmanifest">
 <meta name="theme-color" content="#0B47C2">
 <link rel="icon" type="image/png" href="ikon-ungu-192.png">
@@ -2172,7 +2172,6 @@ var init=function(){var s=snap();ST=[{g:1},{s:s,k:sig(s),sc:0}];cur=1;LK=ST[1].k
 window.sjBack=function(){if(cur>1)history.back();else if(S.set){S.set=null;render()}else{var b=document.querySelector("#n button");if(b)b.click()}};
 /* klik pertama (punya gesture pengguna) menyiapkan riwayat; tombol Kembali di aplikasi diarahkan ke riwayat */
 document.addEventListener("click",function(e){
- if(cur<0&&U&&UD)T(init);
  var b=e.target&&e.target.closest?e.target.closest(".back,.pg-bar button"):null;
  if(b&&cur>1){e.preventDefault();e.stopPropagation();history.back()}},true);
 window.addEventListener("popstate",function(e){var i=e.state&&e.state.sj?e.state.i:null;
@@ -2546,5 +2545,5 @@ if(typeof chatList==="function"){var _cl=chatList;chatList=function(){var a=CHc,
 <script src="patch-2fa.js"></script>
  <script src="patch-hapus-saldo.js"></script>
 <script src="patch-menu-bawah.js?v=2"></script>
- <script src="patch-apk-lokasi.js"></script>
+ <script src="patch-perbaikan.js"></script>
 </body></html>
