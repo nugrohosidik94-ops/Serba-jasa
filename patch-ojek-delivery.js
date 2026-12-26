@@ -28,7 +28,10 @@ if(typeof formView==="function"){
     h=h.replace('placeholder="Jalan, nomor, kecamatan"',`placeholder="${D?"Alamat pengambilan barang":"Alamat penjemputan"}"`);
     let ex=`<label class="mute">${D?"Alamat tujuan pengantaran":"Tujuan"}</label><input id="otj" maxlength="80" placeholder="${D?"Alamat penerima":"Alamat tujuan"}">`;
     if(D)ex+=`<label class="mute">Barang yang diantar</label><input id="obr" maxlength="60" placeholder="Contoh: paket dokumen, makanan"><label class="mute">Nama dan HP penerima</label><input id="opn" maxlength="60" placeholder="Contoh: Budi 0812xxxx">`;
-    return h.replace('<label class="mute">Tanggal</label>',ex+'<label class="mute">Tanggal</label>');
+    h=h.replace('<label class="mute">Tanggal</label>',ex+'<label class="mute">Tanggal</label>');
+    /* Ojek: jadwal disembunyikan */
+    if(!D)h=h.replace(/<label class="mute">Tanggal<\/label>[\s\S]*?<input id="oj"[^>]*>/,b=>'<div style="display:none">'+b+'</div>');
+    return h;
   };
 }
 if(typeof kirimPesanan==="function"){
@@ -41,6 +44,8 @@ if(typeof kirimPesanan==="function"){
     if(!a||!c)return _kp();
     if(tj.length<3){toast(isD(j.k)?"Isi alamat tujuan pengantaran":"Isi alamat tujuan");return}
     if(isD(j.k)&&(q("#obr").length<2||q("#opn").length<3)){toast("Isi barang dan data penerima");return}
+    /* Ojek: jadwal = waktu saat memesan */
+    if(isO(j.k)){const t=document.querySelector("#ot"),w=document.querySelector("#oj"),n=new Date(),p=x=>String(x).padStart(2,"0");if(t&&w){t.value=hariIni();w.value=p(n.getHours())+":"+p(n.getMinutes())}}
     const oa=a.value,oc=c.value;
     a.value=("Jemput: "+oa.trim()+" → Tujuan: "+tj).slice(0,200);
     c.value=(isD(j.k)?("Barang: "+q("#obr")+" | Penerima: "+q("#opn")+(oc.trim()?" | "+oc.trim():"")):oc).slice(0,200);
