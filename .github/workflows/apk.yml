@@ -23,9 +23,11 @@ jobs:
            "android":{"useLegacyBridge":true,"adjustMarginsForEdgeToEdge":"force"}}
           JSON
           npx cap add android
-          for p in ACCESS_COARSE_LOCATION ACCESS_FINE_LOCATION FOREGROUND_SERVICE FOREGROUND_SERVICE_LOCATION POST_NOTIFICATIONS; do
-            sed -i "s#</manifest>#    <uses-permission android:name=\"android.permission.$p\" />\n</manifest>#" android/app/src/main/AndroidManifest.xml
+          M=android/app/src/main/AndroidManifest.xml
+          for p in ACCESS_COARSE_LOCATION ACCESS_FINE_LOCATION FOREGROUND_SERVICE FOREGROUND_SERVICE_LOCATION POST_NOTIFICATIONS CAMERA RECORD_AUDIO MODIFY_AUDIO_SETTINGS; do
+            sed -i "s#</manifest>#    <uses-permission android:name=\"android.permission.$p\" />\n</manifest>#" $M
           done
+          sed -i "s#</manifest>#    <uses-feature android:name=\"android.hardware.camera\" android:required=\"false\" />\n</manifest>#" $M
           sed -i "s/compileSdkVersion = .*/compileSdkVersion = 36/; s/targetSdkVersion = .*/targetSdkVersion = 36/" android/variables.gradle
           echo "android.suppressUnsupportedCompileSdk=36" >> android/gradle.properties
           sed -i "s/versionCode 1$/versionCode $GITHUB_RUN_NUMBER/; s/versionName \"1.0\"/versionName \"1.0.$GITHUB_RUN_NUMBER\"/" android/app/build.gradle
@@ -41,6 +43,45 @@ jobs:
               convert ikon.png -resize ${d#*:}x${d#*:} $res/mipmap-${d%:*}/$n.png
             done
           done
+      - name: Samakan tampilan pembuka
+        run: |
+          res=android/app/src/main/res
+          convert ikon.png -background white -flatten -colorspace gray -negate -level 8%,55% mask.png
+          mkdir -p $res/drawable $res/drawable-xxxhdpi
+          convert mask.png -background white -alpha shape \
+            -resize 640x640 -background none -gravity center -extent 1152x1152 PNG32:$res/drawable-xxxhdpi/logo_putih.png
+          find $res -name splash.png -delete
+          cat > $res/drawable/splash.xml <<'XML'
+          <layer-list xmlns:android="http://schemas.android.com/apk/res/android">
+            <item><color android:color="#0B45C2" /></item>
+            <item><bitmap android:gravity="center" android:src="@drawable/logo_putih" /></item>
+          </layer-list>
+          XML
+          cat > $res/values/styles.xml <<'XML'
+          <resources>
+            <style name="AppTheme" parent="Theme.AppCompat.Light.DarkActionBar" />
+            <style name="AppTheme.NoActionBar" parent="Theme.AppCompat.DayNight.NoActionBar">
+              <item name="windowActionBar">false</item>
+              <item name="windowNoTitle">true</item>
+              <item name="android:background">@null</item>
+              <item name="android:windowBackground">@drawable/warna_latar</item>
+              <item name="android:colorBackground">#0B45C2</item>
+              <item name="android:statusBarColor">#0B45C2</item>
+              <item name="android:navigationBarColor">#0B45C2</item>
+              <item name="android:windowLightStatusBar">false</item>
+            </style>
+            <style name="AppTheme.NoActionBarLaunch" parent="Theme.SplashScreen">
+              <item name="windowSplashScreenBackground">#0B45C2</item>
+              <item name="windowSplashScreenAnimatedIcon">@drawable/logo_putih</item>
+              <item name="android:background">@drawable/splash</item>
+            </style>
+          </resources>
+          XML
+          cat > $res/drawable/warna_latar.xml <<'XML'
+          <shape xmlns:android="http://schemas.android.com/apk/res/android">
+            <solid android:color="#0B45C2" />
+          </shape>
+          XML
       - name: Build
         run: cd android && chmod +x gradlew && ./gradlew assembleDebug bundleRelease
       - name: Tanda tangani AAB
