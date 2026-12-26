@@ -517,7 +517,7 @@
 
 
     /* ---------- Delivery + ojek: cari driver setelah toko menerima ---------- */
-    var ANT = {}, ANT_TTL = 120000;
+    var ANT = {}, ANT_TTL = 170000;
     function infoAntar(o) {
       var c = String((o && o.catatan) || "");
       var m = c.indexOf("Pesanan: ") === 0 && /Ongkir Rp([\d.]+) \(ojek, ([\d,]+) km\)/.exec(c);
@@ -581,6 +581,12 @@
           return;
         }
         try { localStorage.setItem("sjAntar" + o.id, JSON.stringify({ rid: rid, at: t0 })); } catch (_) {}
+        /* kirim notifikasi ke ojek terdekat agar masuk walau HP mereka terkunci */
+        U.getIdToken().then(function (tk) {
+          return fetch("https://serba-jasa-push.nugrohosidik94.workers.dev/ojek", {
+            method: "POST", headers: { Authorization: "Bearer " + tk, "Content-Type": "application/json" }, body: JSON.stringify({ rid: rid })
+          });
+        }).catch(function (e) { console.warn("panggil ojek", e); });
       }
       st.rid = rid;
       var cari = function () {
