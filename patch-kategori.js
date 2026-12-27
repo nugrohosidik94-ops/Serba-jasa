@@ -31,7 +31,7 @@
     var DA = null, DF = { q: "", f: "dekat" };
     try {
       var s0 = JSON.parse(localStorage.getItem("sjDA") || "null");
-      if (s0 && isFinite(s0.la) && isFinite(s0.lo) && s0.txt) DA = { la: +s0.la, lo: +s0.lo, txt: String(s0.txt).slice(0, 100) };
+      if (s0 && isFinite(s0.la) && isFinite(s0.lo) && s0.txt) DA = { la: +s0.la, lo: +s0.lo, txt: String(s0.txt).slice(0, 100), d: String(s0.d || "").slice(0, 80) };
     } catch (_) {}
     function simpanDA() { try { localStorage.setItem("sjDA", JSON.stringify(DA)); } catch (_) {} }
 
@@ -109,6 +109,9 @@
         '<div class="sjm"><span class="mute">Atau ketuk peta</span><button class="btn s o" id="sjp_gps" style="margin-left:auto">Lokasi saya</button></div>' +
         '<div id="sjp_m" style="height:320px;border-radius:12px"></div>' +
         '<div class="mute" id="sjp_t" style="margin:8px 0">Belum ada titik dipilih.</div>' +
+        (o.detail ? '<div class="card" style="margin:0 0 10px"><div class="in"><label for="sjp_d"><b>Detail alamat / patokan *</b></label>' +
+          '<textarea id="sjp_d" maxlength="80" rows="2" style="width:100%;box-sizing:border-box;margin:8px 0 4px;resize:none;padding:12px 14px;border:1px solid var(--line);border-radius:8px;background:var(--card);color:var(--ink);font:inherit" placeholder="Contoh: RT 02/RW 05, rumah cat hijau, sebelah mushola">' + esc((o.awal && o.awal.d) || "") + '</textarea>' +
+          '<div class="mute" style="font-size:12px">Wajib diisi, maks. 80 huruf. Dilihat toko dan ojek.</div></div></div>' : "") +
         '<button class="btn y" id="sjp_ok" style="width:100%">' + esc(o.aksi) + "</button></div>";
       document.body.appendChild(ov);
       var inp = q("#sjp_i"), box = q("#sjp_s");
@@ -123,6 +126,11 @@
             st.mk.on("dragend", function (e) { var p = e.target.getLatLng(); set(p.lat, p.lng, { rev: true }); });
           } else st.mk.setLatLng([la, lo]);
           if (x.pindah) st.map.setView([la, lo], 17);
+        }
+        var dt = o.detail && q("#sjp_d"), lm = o.awal;
+        if (dt && lm && lm.d) {
+          if (km(la, lo, lm.la, lm.lo) > 0.05) { if (dt.value === lm.d) dt.value = ""; }
+          else if (!dt.value) dt.value = lm.d;
         }
         var tok = ++st.tok;
         if (x.teks != null) inp.value = x.teks;
@@ -182,6 +190,11 @@
         var t = inp.value.trim();
         if (!t || t === "Mencari alamat...") t = "Titik di peta";
         var lok = { la: st.la, lo: st.lo, txt: t.slice(0, 100) };
+        if (o.detail) {
+          var dt = q("#sjp_d");
+          lok.d = dt.value.replace(/\|/g, "/").replace(/\s+/g, " ").trim().slice(0, 80);
+          if (!lok.d) { toast("Isi detail alamat / patokan dulu"); dt.focus(); return; }
+        }
         tutup();
         o.onPilih(lok);
       };
@@ -252,7 +265,7 @@
     window.sjDAlamat = function () {
       if (typeof U === "undefined" || !U) { toast("Masuk dulu untuk memesan"); return; }
       pilihLokasi({
-        judul: "Alamat antar", aksi: "Pakai alamat ini", awal: DA,
+        judul: "Alamat antar", aksi: "Pakai alamat ini", awal: DA, detail: true,
         onPilih: function (l) { DA = l; simpanDA(); if (q("#sjc")) renderKeranjang(); else render(); }
       });
     };
@@ -408,7 +421,8 @@
             '</b><button class="chip" onclick="sjQ(\'' + j.id + "','" + c.it.id + "',1)\">+</button></div></div></div>";
         }).join("") +
         '<div class="card"><div class="in row"><div style="min-width:0"><div class="mute">Antar ke</div><b style="display:block;overflow:hidden;text-overflow:ellipsis;white-space:nowrap">' +
-        (a ? esc(a.txt) : "Belum dipilih") + '</b></div><button class="btn s o" onclick="sjDAlamat()">' + (a ? "Ubah" : "Pilih alamat") + "</button></div></div>" +
+        (a ? esc(a.txt) : "Belum dipilih") + '</b>' + (a ? '<div class="mute" style="font-size:12px;overflow-wrap:anywhere">' + (a.d ? "Patokan: " + esc(a.d) : "Detail alamat / patokan belum diisi") + "</div>" : "") +
+        '</div><button class="btn s o" onclick="sjDAlamat()">' + (a ? "Ubah" : "Pilih alamat") + "</button></div></div>" +
         '<input id="sjc_n" maxlength="60" placeholder="Catatan untuk toko (opsional), mis. tanpa pedas" value="' + esc(CART.note || "") + '">' +
         '<div class="card"><div class="in"><div class="row"><span>Makanan</span><b>' + rp(t.sub) + '</b></div><div class="row" style="margin-top:4px"><span>Ongkir' + (ojek ? " ojek" : "") +
         (d != null ? " (" + fk(d) + ")" : "") + "</span><b>" + rp(og) + '</b></div><div class="row" style="margin-top:8px;font-size:17px"><b>Total</b><b class="price">' + rp(t.sub + og) + "</b></div></div></div>" +
@@ -425,6 +439,7 @@
       var btn = q("#sjc_ok");
       if (btn && btn.disabled) return;
       if (!a) { toast("Pilih alamat antar dulu"); return; }
+      if (!a.d) { toast("Isi detail alamat / patokan dulu"); sjDAlamat(); return; }
       if (LB[j.uid]) { toast("Toko sedang tutup"); return; }
       if (d != null && d > MAXKM) { toast("Alamat antar di luar jangkauan toko (maks " + MAXKM + " km)"); return; }
       if (!hasMenu(j)) { toast("Menu toko sudah berubah. Buka toko lagi."); return; }
@@ -434,7 +449,8 @@
       if (ojek && og < 1000) { toast("Ongkir toko belum diatur"); return; }
       if (!(total >= 1000 && total <= 1000000)) { toast("Total pesanan harus antara Rp1.000 dan Rp1.000.000"); return; }
       var catatan = ("Pesanan: " + cartText() + " | Ongkir " + rp(og) + (ojek ? " (ojek, " + (d * FAKTOR).toFixed(1).replace(".", ",") + " km)" : "")).slice(0, 200);
-      var alamat = ("Antar ke: " + a.txt + (note ? " | Catatan: " + note : "")).slice(0, 200);
+      var ctt = note ? " | Catatan: " + note : "";
+      var alamat = ("Antar ke: " + (a.d + " · " + a.txt).slice(0, 190 - ctt.length) + ctt).slice(0, 200);
       var id = Date.now(), n = new Date();
       if (btn) { btn.disabled = true; btn.textContent = "Mengirim..."; }
       try {
@@ -553,7 +569,7 @@
       var ringkas = String(o.catatan || "").slice(9).split(" | Ongkir")[0];
       await db.doc("pesanan/" + id).set({
         id: id, jid: sid(jd.id), jn: jd.n, h: r.h, pen: r.drv, pn: jd.p, cus: U.uid, cn: UD.nama, hp: UD.hp || "",
-        alamat: ("Ambil: " + j.n + (j.l ? ", " + j.l : "") + " → Antar: " + tujuan).slice(0, 200),
+        alamat: (("Ambil: " + j.n + (j.l ? ", " + j.l : "")).slice(0, Math.max(60, 190 - tujuan.length)) + " → Antar: " + tujuan).slice(0, 200),
         jadwal: hariIni() + " " + pad(n.getHours()) + ":" + pad(n.getMinutes()),
         catatan: ("Antar makanan #" + o.id + " | " + j.n + " | " + ringkas).slice(0, 200),
         st: "menunggu", at: id, la: r.la, lo: r.lo, ob: "c", nh: [{ b: "c", h: r.h, t: id }]
