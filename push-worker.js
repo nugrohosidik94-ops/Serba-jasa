@@ -230,12 +230,12 @@ const r = Math.PI / 180;
 const x = Math.sin((c - a) * r / 2) ** 2 + Math.cos(a * r) * Math.cos(c * r) * Math.sin((d - b) * r / 2) ** 2;
 return 12742 * Math.asin(Math.sqrt(x));
 }
-async function panggilOjek(at, uid, rid) {
+async function panggilOjek(at, uid, rid, kecuali) {
 const rq = await fetch(`${FS}/ojekreq/${rid}`, { headers: hdr(at) });
 if (!rq.ok) return { sent: 0 };
 const f = (await rq.json()).fields || {};
 // Hanya pembuat permintaan yang masih aktif yang boleh memanggil
-if (f.cus?.stringValue !== uid || f.st?.stringValue !== "cari" || Date.now() - nilai(f.at) > UMUR_REQ) return { sent: 0 };
+if ((!kecuali && f.cus?.stringValue !== uid) || f.st?.stringValue !== "cari" || Date.now() - nilai(f.at) > UMUR_REQ) return { sent: 0 };
 
 const q = await fetch(FS + ":runQuery", {
 method: "POST", headers: hdr(at),
@@ -246,7 +246,7 @@ const dekat = new Map();
 for (const x of await q.json()) {
 const j = x.document?.fields;
 const p = j?.uid?.stringValue;
-if (!p || p === uid || j.nego?.booleanValue === false) continue;
+if (!p || p === uid || (kecuali && kecuali.includes(p)) || j.nego?.booleanValue === false) continue;
 const d = jarakKm(nilai(f.la), nilai(f.lo), nilai(j.la), nilai(j.lo));
 const jarak = Number.isFinite(d) ? d : RADIUS_KM; // ojek tanpa titik lokasi tetap dipanggil, urutan terakhir
 if (jarak > RADIUS_KM) continue;
@@ -276,11 +276,154 @@ console.log("ojek", calon.length, "terkirim", sent);
 return { sent };
 }
 
+// ---------- Antar makanan: ojek dicari dari pihak toko (v9) ----------
+// Toko menerima pesanan -> /antar/cari. Ojek menerima -> /antar/jadi membuat pesanan ongkir.
+const DOC = `projects/${PROJECT}/databases/(default)/documents/`;
+const teks = v => String(v?.stringValue ?? "");
+const S_ = v => ({ stringValue: String(v) });
+const I_ = v => ({ integerValue: String(Math.round(v)) });
+const D_ = v => ({ doubleValue: Number(v) });
+async function ambilDoc(at, path) {
+const r = await fetch(`${FS}/${path}`, { headers: hdr(at) });
+if (r.status === 404) return null;
+if (!r.ok) throw new Error("get " + r.status);
+return r.json();
+}
+async function tulis(at, writes) {
+const r = await fetch(FS + ":commit", { method: "POST", headers: hdr(at), body: JSON.stringify({ writes }) });
+return r.ok;
+}
+const wib = () => new Date(Date.now() + 7 * 3600000).toISOString().slice(0, 16).replace("T", " ");
+function infoAntar(catatan) {
+const m = catatan.startsWith("Pesanan: ") && /Ongkir Rp([\d.]+) \(ojek, ([\d,]+) km\)/.exec(catatan);
+if (!m) return null;
+const h = parseInt(m[1].replace(/\./g, ""), 10), km = parseFloat(m[2].replace(",", "."));
+return h >= 1000 && h <= 1000000 && km >= 0 && km <= 200 ? { h, km } : null;
+}
+// Ada pesanan ongkir aktif untuk pesanan makanan ini (termasuk yang dibuat aplikasi versi lama)?
+async function ongkirAktif(at, cus, oid) {
+const r = await fetch(FS + ":runQuery", {
+method: "POST", headers: hdr(at),
+body: JSON.stringify({ structuredQuery: { from: [{ collectionId: "pesanan" }], where: eq("cus", cus), limit: 300 } })
+});
+if (!r.ok) throw new Error("runQuery " + r.status);
+return (await r.json()).some(x => {
+const f = x.document?.fields;
+return f && teks(f.catatan).startsWith(`Antar makanan #${oid} |`) && !["ditolak", "dibatalkan", "kedaluwarsa"].includes(teks(f.st));
+});
+}
+// Pencarian yang sedang berjalan dari aplikasi versi lama (dibuat HP pembeli, tanpa oid)
+async function cariLama(at, cus) {
+const r = await fetch(FS + ":runQuery", {
+method: "POST", headers: hdr(at),
+body: JSON.stringify({ structuredQuery: { from: [{ collectionId: "ojekreq" }], where: eq("cus", cus), limit: 100 } })
+});
+if (!r.ok) throw new Error("runQuery " + r.status);
+return (await r.json()).some(x => {
+const f = x.document?.fields;
+return f && !f.oid && teks(f.cn).startsWith("Makanan: ") && teks(f.st) === "cari" && Date.now() - nilai(f.at) <= UMUR_REQ;
+});
+}
+async function batalAntar(at, uid, oid) {
+const od = await ambilDoc(at, "pesanan/" + oid);
+const o = od?.fields;
+if (!o || (uid !== teks(o.cus) && uid !== teks(o.pen))) return { status: "selesai" };
+const kunci = await ambilDoc(at, "antarkunci/" + oid);
+if (!kunci) return { status: "selesai" };
+const rid = teks(kunci.fields.rid);
+const rq = await ambilDoc(at, "ojekreq/" + rid);
+if (rq && teks(rq.fields.st) === "cari") {
+// updateTime: kalau ojek menerima pada saat yang sama, pembatalan tidak menimpa
+await tulis(at, [{ update: { name: DOC + "ojekreq/" + rid, fields: { st: S_("batal") } },
+updateMask: { fieldPaths: ["st"] }, currentDocument: { updateTime: rq.updateTime } }]);
+}
+return cariAntar(at, uid, oid, false);
+}
+async function buatOngkir(at, rid, rq) {
+const f = rq.fields, oid = teks(f.oid), drv = teks(f.drv), jid = teks(f.jid);
+if (!/^[A-Za-z0-9_-]{1,40}$/.test(jid)) return { status: "cari" };
+const [od, jd] = await Promise.all([ambilDoc(at, "pesanan/" + oid), ambilDoc(at, "jasa/" + jid)]);
+const o = od?.fields, j = jd?.fields;
+if (!o || teks(o.st) !== "diterima") return { status: "selesai" };
+// jasa yang dipakai harus benar milik ojek yang menerima
+if (!j || teks(j.uid) !== drv || teks(j.k) !== "Ojek") return { status: "habis" };
+const cus = teks(o.cus);
+const [td, cd] = await Promise.all([ambilDoc(at, "jasa/" + teks(o.jid)), ambilDoc(at, "users/" + cus)]);
+const toko = td?.fields || {}, u = cd?.fields || {};
+const info = infoAntar(teks(o.catatan));
+if (!info) return { status: "selesai" };
+const namaToko = teks(toko.n) || teks(o.jn), alamatToko = teks(toko.l);
+const tujuan = teks(o.alamat).replace(/^Antar ke: /, "").split(" | Catatan:")[0];
+const ringkas = teks(o.catatan).slice(9).split(" | Ongkir")[0];
+const id = Number(rid);
+const fields = {
+id: I_(id), jid: S_(jid), jn: S_(teks(j.n)), h: I_(info.h), pen: S_(drv), pn: S_(teks(j.p)), cus: S_(cus),
+cn: S_(teks(u.nama) || teks(o.cn)), hp: S_(teks(u.hp) || teks(o.hp)),
+alamat: S_((("Ambil: " + namaToko + (alamatToko ? ", " + alamatToko : "")).slice(0, Math.max(60, 190 - tujuan.length)) + " → Antar: " + tujuan).slice(0, 200)),
+jadwal: S_(wib()),
+catatan: S_(("Antar makanan #" + oid + " | " + namaToko + " | " + ringkas).slice(0, 200)),
+st: S_("menunggu"), at: I_(id), la: D_(nilai(f.la)), lo: D_(nilai(f.lo)), ob: S_("c"),
+nh: { arrayValue: { values: [{ mapValue: { fields: { b: S_("c"), h: I_(info.h), t: I_(id) } } }] } }
+};
+// exists:false = tidak pernah membuat pesanan yang sama dua kali
+await tulis(at, [{ update: { name: DOC + "pesanan/" + rid, fields }, currentDocument: { exists: false } }]);
+return { status: "dibuat", dn: teks(f.dn) };
+}
+async function cariAntar(at, uid, oid, ulang) {
+const od = await ambilDoc(at, "pesanan/" + oid);
+const o = od?.fields;
+if (!o) return { status: "selesai" };
+const cus = teks(o.cus), pen = teks(o.pen);
+if (uid !== cus && uid !== pen) return { status: "selesai" };
+const info = infoAntar(teks(o.catatan));
+if (teks(o.st) !== "diterima" || !info) return { status: "selesai" };
+const kunci = await ambilDoc(at, "antarkunci/" + oid);
+if (kunci) {
+const rid = teks(kunci.fields.rid);
+const [rq, pd] = await Promise.all([ambilDoc(at, "ojekreq/" + rid), ambilDoc(at, "pesanan/" + rid)]);
+if (pd) {
+if (!["ditolak", "dibatalkan", "kedaluwarsa"].includes(teks(pd.fields.st))) return { status: "dibuat", dn: teks(rq?.fields?.dn) };
+} else if (rq) {
+const st = teks(rq.fields.st);
+if (st === "diambil") return buatOngkir(at, rid, rq);
+if (st === "cari" && Date.now() - nilai(rq.fields.at) <= UMUR_REQ) return { status: "cari" };
+}
+if (!ulang) return { status: "habis" };
+}
+if (await ongkirAktif(at, cus, oid)) return { status: "dibuat" };
+if (!kunci && await cariLama(at, cus)) return { status: "cari" };
+const [td, cd] = await Promise.all([ambilDoc(at, "jasa/" + teks(o.jid)), ambilDoc(at, "users/" + cus)]);
+const t = td?.fields;
+const b3 = x => Math.round(x * 1000) / 1000;
+if (!t || !Number.isFinite(nilai(t.la)) || !Number.isFinite(nilai(t.lo))) return { status: "nolokasi" };
+const now = Date.now(), rid = String(now);
+const nama = teks(cd?.fields?.nama).trim().split(/\s+/)[0].slice(0, 14) || "Pembeli";
+const ok = await tulis(at, [
+{ update: { name: DOC + "antarkunci/" + oid, fields: { rid: S_(rid), at: I_(now) } },
+currentDocument: kunci ? { updateTime: kunci.updateTime } : { exists: false } },
+{ update: { name: DOC + "ojekreq/" + rid, fields: {
+id: I_(now), oid: S_(oid), cus: S_(cus), cn: S_(("Makanan: " + nama).slice(0, 30)),
+la: D_(b3(nilai(t.la))), lo: D_(b3(nilai(t.lo))), tla: D_(b3(nilai(o.la))), tlo: D_(b3(nilai(o.lo))),
+km: D_(+info.km.toFixed(1)), h: I_(info.h), st: S_("cari"), at: I_(now)
+} }, currentDocument: { exists: false } }
+]);
+if (!ok) return { status: "cari" }; // sudah dimulai oleh HP lain
+await panggilOjek(at, uid, rid, [cus, pen]);
+return { status: "cari" };
+}
+async function jadiAntar(at, uid, rid) {
+const rq = await ambilDoc(at, "ojekreq/" + rid);
+const f = rq?.fields;
+if (!f || !f.oid || teks(f.st) !== "diambil" || teks(f.drv) !== uid) return { status: "selesai" };
+const kunci = await ambilDoc(at, "antarkunci/" + teks(f.oid));
+if (!kunci || teks(kunci.fields.rid) !== rid) return { status: "selesai" };
+return buatOngkir(at, rid, rq);
+}
 export default {
                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                       async scheduled(event, env, ctx) { ctx.waitUntil(cekKedaluwarsa(env)); },
                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                     async fetch(req, env, ctx) {
                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                         if (req.method === "OPTIONS") return new Response(null, { headers: cors });
-                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                            if (req.method !== "POST") return new Response("Serba Jasa push aktif v7", { headers: cors });
+                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                            if (req.method !== "POST") return new Response("Serba Jasa push aktif v9", { headers: cors });
                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                 try {
                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                       const len = Number(req.headers.get("Content-Length") || 0);
                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                             if (len > MAX_BODY) return json({ error: "terlalu besar" }, 413);
@@ -341,6 +484,25 @@ if (!/^\d{10,16}$/.test(rid)) return json({ error: "bad request" }, 400);
 return json(await panggilOjek(await getAccessToken(sa), uid, rid));
 }
 
+// ---- Antar makanan (v9) ----
+if (path === "/antar/cari") {
+if (!batas("antar:" + uid, 30, 60)) return json({ error: "terlalu sering" }, 429);
+const oid = String(b.oid || "");
+if (!/^\d{10,16}$/.test(oid)) return json({ error: "bad request" }, 400);
+return json(await cariAntar(await getAccessToken(sa), uid, oid, b.ulang === true));
+}
+if (path === "/antar/batal") {
+if (!batas("batal:" + uid, 10, 60)) return json({ error: "terlalu sering" }, 429);
+const oid = String(b.oid || "");
+if (!/^\d{10,16}$/.test(oid)) return json({ error: "bad request" }, 400);
+return json(await batalAntar(await getAccessToken(sa), uid, oid));
+}
+if (path === "/antar/jadi") {
+if (!batas("jadi:" + uid, 10, 60)) return json({ error: "terlalu sering" }, 429);
+const rid = String(b.rid || "");
+if (!/^\d{10,16}$/.test(rid)) return json({ error: "bad request" }, 400);
+return json(await jadiAntar(await getAccessToken(sa), uid, rid));
+}
 // ---- Kirim notifikasi ke pihak lain ----
                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                   if (!batas("kirim:" + uid, 20, 60)) return json({ error: "terlalu sering" }, 429);
                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                         const toUid = String(b.toUid || "");
@@ -466,3 +628,4 @@ return json(await panggilOjek(await getAccessToken(sa), uid, rid));
                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                           });
                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                           }
                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                       
+// SELESAI v9
