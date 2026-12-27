@@ -1,0 +1,68 @@
+<!doctype html>
+<html lang="id">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Izin Aplikasi - Serba Jasa</title>
+<style>
+  body{margin:0;padding:16px;font-family:system-ui,sans-serif;background:#f4f8ff;color:#172033}
+  h1{font-size:22px;color:#1b4fd0}
+  .izin{display:flex;gap:12px;align-items:center;padding:14px 0;border-bottom:1px solid #d5def0}
+  .izin div{flex:1}
+  .izin small{display:block;color:#5a6785}
+  button{border:0;border-radius:10px;padding:10px 16px;background:#1b4fd0;color:#fff;font-weight:600}
+  button:disabled{background:#1d7a46}
+  #bantuan{margin-top:16px;line-height:1.5}
+</style>
+</head>
+<body>
+<a href="./">Kembali</a>
+<h1>Izin Aplikasi</h1>
+<div id="daftar"></div>
+<p id="bantuan" role="status"></p>
+
+<script>
+const izin = [
+  { nama:'microphone', judul:'Mikrofon', alasan:'Untuk menelepon penyedia',
+    minta: async () => (await navigator.mediaDevices.getUserMedia({audio:true})).getTracks().forEach(t => t.stop()) },
+  { nama:'camera', judul:'Kamera', alasan:'Untuk foto bukti pembayaran',
+    minta: async () => (await navigator.mediaDevices.getUserMedia({video:true})).getTracks().forEach(t => t.stop()) },
+  { nama:'geolocation', judul:'Lokasi', alasan:'Untuk melacak ojek',
+    minta: () => new Promise((ok, gagal) => navigator.geolocation.getCurrentPosition(ok, gagal)) },
+  { nama:'notifications', judul:'Notifikasi', alasan:'Untuk kabar pesanan',
+    minta: async () => { if (await Notification.requestPermission() !== 'granted') throw new Error(); } }
+];
+
+const bantuan = document.getElementById('bantuan');
+const caraManual = 'Izin belum aktif. Buka Setelan HP, Aplikasi, Chrome (atau Serba Jasa), Izin, lalu izinkan. ' +
+  'Periksa juga Chrome, Setelan, Setelan situs, dan pastikan situs Serba Jasa tidak diblokir.';
+
+async function status(i){
+  try { return (await navigator.permissions.query({name:i.nama})).state; }
+  catch { return 'prompt'; }
+}
+
+async function tampilkan(){
+  const baris = await Promise.all(izin.map(async i => {
+    const s = await status(i);
+    const el = document.createElement('div');
+    el.className = 'izin';
+    el.innerHTML = `<div><b>${i.judul}</b><small>${i.alasan}</small></div>
+      <button>${s === 'granted' ? 'Aktif' : 'Aktifkan'}</button>`;
+    const tombol = el.querySelector('button');
+    tombol.disabled = s === 'granted';
+    tombol.onclick = async () => {
+      try { await i.minta(); bantuan.textContent = i.judul + ' sudah aktif.'; }
+      catch { bantuan.textContent = caraManual; }
+      tampilkan();
+    };
+    return el;
+  }));
+  document.getElementById('daftar').replaceChildren(...baris);
+}
+
+document.addEventListener('visibilitychange', () => { if (!document.hidden) tampilkan(); });
+tampilkan();
+</script>
+</body>
+</html>
