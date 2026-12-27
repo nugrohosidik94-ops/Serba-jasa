@@ -6,7 +6,31 @@ main .card[style*="border-left"] .btn.y{min-height:44px}
 main .card[style*="border-left"] .row:has(>.btn:only-child){display:inline-flex;width:auto;margin:8px 8px 0 0!important;vertical-align:top}
 main .card[style*="border-left"] .btn.s{margin-right:6px}
 /* batalkan: teks merah, tidak menonjol */
-main .card[style*="border-left"] .btn[onclick*="atal"]{background:transparent!important;border-color:transparent!important;color:#b3261e!important}
+main .card[style*="border-left"] .btn:not(.y):not(.sj-go):not(.chip)[onclick*="atal"]{background:transparent!important;border-color:transparent!important;color:#b3261e!important}
 /* sumber pembayaran tidak terpotong */
 main .card .card .hs{flex-wrap:wrap;overflow:visible}
 main .card .card .hs>*{flex:1 1 140px;white-space:normal}
+/* penanda langkah */
+.sj-langkah{display:flex;gap:4px;margin-bottom:10px;font-size:11px}
+.sj-langkah span{flex:1;border-top:4px solid #c9d3e8;padding-top:3px;opacity:.7}
+.sj-langkah .sudah,.sj-langkah .sekarang{border-color:#1d4ed8;opacity:1}
+.sj-langkah .sekarang{font-weight:700}
+/* sembunyikan "Bayar sekarang" bila pilihan bayar sudah terbuka di kartu yang sama */
+main .card:has(button[onclick^="bayarOnline"]) .btn.y[onclick^="bukaB"],
+main .card:has(button[onclick^="bayarOnline"]) .btn.y[onclick^="OPEN["]{display:none}
+
+/* === satu layar === */
+main .card[style*="border-left"] .in{padding:10px 12px}
+main .card[style*="border-left"] .btn,main .card[style*="border-left"] .btn.y{min-height:34px!important;padding:5px 11px!important;font-size:13px!important;border-radius:10px!important}
+main .card[style*="border-left"] .btn:not(.y):not(.chip){margin-top:6px!important}
+main .card[style*="border-left"] .mute{font-size:12px;line-height:1.35}
+main .card[style*="border-left"] .row:has(>.btn:only-child){margin:6px 6px 0 0!important}
+main .card[style*="border-left"] .row:has(>.btn:only-child)>.btn{margin-top:0!important}
+main .card[style*="border-left"] .card{margin:6px 0 0!important;box-shadow:none}
+main .card[style*="border-left"] .card .in{padding:8px 10px}
+/* saat pilihan bayar terbuka: sembunyikan info yang berulang */
+main .card:has(button[onclick^="bayarOnline"]) div[style*="margin:12px 0 4px"],
+main .card:has(button[onclick^="bayarOnline"]) .row:has(>button[onclick^="bayarOnline"])+.mute,
+main .card:has(button[onclick^="bayarOnline"]) div[style="margin-top:6px"]>.mute:first-child{display:none}
+/* langkah 1-3 disembunyikan untuk transfer; petunjuk QRIS tetap tampil */
+main .card .card .in:not(:has(img[alt="QRIS"])) ol{display:none}
