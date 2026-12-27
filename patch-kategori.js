@@ -298,8 +298,7 @@
             "</div></div>";
         }).join("");
       }
-      if (lain.length) h += "<h3>Layanan antar dan pesanan lainnya</h3>" + lain.map(function (x) { return card(x.j); }).join("");
-      if (!toko.length && !lain.length) h += '<p class="mute">' + (t ? "Toko atau menu tidak ditemukan." : "Belum ada toko Food & Drink. Penyedia bisa membuat jasa Food & Drink lalu mengisi menu lewat Jasa saya, Kelola menu.") + "</p>";
+      if (!toko.length) h += '<p class="mute">' + (t ? "Toko atau menu tidak ditemukan." : "Belum ada toko Food & Drink. Penyedia bisa membuat jasa Food & Drink lalu mengisi menu lewat Jasa saya, Kelola menu.") + "</p>";
       return h;
     }
     function chips() {
@@ -674,6 +673,7 @@
     pesan = function (id) {
       var j = cariJ(id);
       if (hasMenu(j)) { if (typeof S !== "undefined") { S.form = null; S.det = j.id; } render(); return; }
+      if (j && j.k === "Delivery") { toast("Toko ini belum mengisi menu, jadi belum bisa dipesan"); return; }
       return _ps.apply(this, arguments);
     };
     var _js = jasaSaya;
@@ -718,12 +718,26 @@
         var fl = q("#fl");
         if (fl) fl.insertAdjacentHTML("beforebegin", '<div id="dlx" class="mute" style="margin:0 0 10px">Ongkir dihitung otomatis dengan tarif tetap aplikasi. Setelah disimpan, isi menu lewat Jasa saya, Kelola menu.</div>');
       } else if (!del && blok) blok.remove();
+      var cek = q("#dlcek");
+      if (del && !cek) {
+        var f = q("#fl");
+        if (f) f.insertAdjacentHTML("beforebegin", '<label id="dlcek" style="display:block;margin:0 0 10px"><input type="checkbox" id="dlwarung" style="width:auto"> Saya pemilik atau pengelola warung/toko. Food &amp; Drink bukan untuk ojek atau kurir.</label>');
+      } else if (!del && cek) cek.remove();
     }
     document.addEventListener("change", function (e) { if (e.target && e.target.id === "fk") terapDel(); });
     document.addEventListener("focusin", function (e) { if (e.target && e.target.id === "fk") labelAntar(); });
     if (typeof tambahView === "function") {
       var _tv = tambahView;
       tambahView = function () { setTimeout(terapDel, 0); return _tv.apply(this, arguments); };
+    }
+
+    if (typeof simpanJasa === "function") {
+      var _sj = simpanJasa;
+      simpanJasa = function () {
+        var k = q("#fk"), c = q("#dlwarung");
+        if (k && k.value === "Delivery" && !(c && c.checked)) { toast("Food & Drink khusus pemilik warung atau toko. Centang pernyataannya dulu."); return; }
+        return _sj.apply(this, arguments);
+      };
     }
 
     /* label tampilan saja: kategori "Delivery" tampil sebagai "Food & Drink" + sub "Pesan Antar" (nilai tersimpan tetap Delivery) */
