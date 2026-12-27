@@ -52,7 +52,11 @@
         var r = await panggilGw("/antar/buat-transaksi", { oid: String(p.f.id) });
         try { await muatSnap(r.snapJs, r.clientKey); } catch (e) { location.href = r.url; return; }
         window.snap.pay(r.token, {
-          onSuccess: function () { toast("Pembayaran berhasil. Makanan dan ongkir otomatis menjadi Lunas."); },
+          onSuccess: function () {
+            toast("Pembayaran berhasil. Makanan dan ongkir otomatis menjadi Lunas.");
+            /* beri tahu toko agar mulai memasak */
+            if (typeof window.kirimNotif === "function") window.kirimNotif(p.f.pen, "pembayaran", "Pesanan " + p.f.jn + " sudah dibayar. Pastikan Lunas, lalu masak.");
+          },
           onPending: function () { toast("Menunggu pembayaran. Selesaikan sesuai instruksi."); },
           onError: function () { toast("Pembayaran gagal, silakan coba lagi."); },
           onClose: function () { toast("Jendela pembayaran ditutup"); }
@@ -99,6 +103,8 @@
       var h = _ak.apply(this, arguments);
       try {
         if (m === "c") {
+          if (makanan(o) && o.st === "diterima" && pay(o) !== "lunas")
+            h += '<div class="mute" style="margin:6px 0">👨‍🍳 Toko mulai memasak setelah pembayaran lunas.</div>';
           var p = pasangan(o);
           if (!p) return h;
           var aktifF = p.f.st === "diterima", aktifR = p.r.st === "diterima";
@@ -117,6 +123,21 @@
         }
       } catch (_) {}
       return h;
+    };
+  }
+  // ---- Toko: masak hanya setelah lunas (kartu "Pesanan masuk")
+  var _or = window.oRapi;
+  if (typeof _or === "function") {
+    window.oRapi = function (o) {
+      var h = _or.apply(this, arguments);
+      try {
+        if (!makanan(o) || o.st !== "diterima") return h;
+        var sendiri = !/Ongkir Rp[\d.]+ \(ojek/.test(String(o.catatan));
+        return h
+          .replace("⏳ Menunggu pembayaran pencari", "⛔ <b>Jangan masak dulu.</b> Menunggu pembayaran pembeli.")
+          .replace("⏳ Pembayaran sedang diperiksa admin", "⛔ <b>Jangan masak dulu.</b> Pembayaran sedang diperiksa admin.")
+          .replace("💰 Dana tertahan. Kerjakan lalu kirim foto laporan.", "✅ <b>Sudah lunas, silakan masak.</b>" + (sendiri ? " Setelah diantar, kirim foto laporan." : ""));
+      } catch (_) { return h; }
     };
   }
   window.__sjAntarApi = { pasangan: pasangan, antar: antar };
