@@ -6,7 +6,7 @@
     var e = document.createElement("div");
     e.style.cssText = "position:fixed;inset:0;z-index:10060;background:#0b1b45;color:#fff;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:16px;padding:24px;text-align:center";
     e.innerHTML = '<b style="font-size:22px">Mikrofon belum aktif</b><span>Aktifkan izin mikrofon, lalu coba telepon lagi.</span>';
-    [["Aktifkan", function () { location.href = "izin-aplikasi.html"; }], ["Tutup", function () { e.remove(); }]].forEach(function (b) {
+    [["Aktifkan", function () { e.remove(); window.sjIzin(); }], ["Tutup", function () { e.remove(); }]].forEach(function (b) {
       var x = document.createElement("button");
       x.textContent = b[0];
       x.style.cssText = "border:0;border-radius:999px;padding:14px 32px;font-weight:700";
@@ -15,4 +15,22 @@
     });
     document.body.appendChild(e);
   };
+})();
+
+/* Halaman izin dibuka di atas aplikasi, sehingga tombol kembali hanya menutup halaman ini */
+(function () {
+  window.sjIzin = function () {
+    if (document.getElementById("sjizin")) return;
+    var f = document.createElement("iframe");
+    f.id = "sjizin";
+    f.allow = "microphone; camera; geolocation";
+    f.src = "izin-aplikasi.html";
+    f.style.cssText = "position:fixed;inset:0;width:100%;height:100%;border:0;z-index:10070;background:#f4f8ff";
+    history.pushState({ sjizin: 1 }, "");
+    document.body.appendChild(f);
+  };
+  window.addEventListener("popstate", function () {
+    var f = document.getElementById("sjizin");
+    if (f) f.remove();
+  });
 })();

@@ -16,7 +16,7 @@
 </style>
 </head>
 <body>
-<a href="./">Kembali</a>
+<a href="./" onclick="if (parent !== window) { parent.history.back(); return false; }">Kembali</a>
 <h1>Izin Aplikasi</h1>
 <div id="daftar"></div>
 <p id="bantuan" role="status"></p>
@@ -34,8 +34,9 @@ const izin = [
 ];
 
 const bantuan = document.getElementById('bantuan');
-const caraManual = 'Izin belum aktif. Buka Setelan HP, Aplikasi, Chrome (atau Serba Jasa), Izin, lalu izinkan. ' +
-  'Periksa juga Chrome, Setelan, Setelan situs, dan pastikan situs Serba Jasa tidak diblokir.';
+const caraManual = 'Izin diblokir oleh HP, jadi aplikasi tidak bisa mengaktifkannya sendiri. Cukup sekali saja: ' +
+  '(1) Setelan HP, Aplikasi, Chrome, Izin, izinkan Mikrofon dan Kamera. ' +
+  '(2) Di Chrome, buka Setelan, Setelan situs, Mikrofon atau Kamera, pilih serba-jasa.web.app, lalu Izinkan.';
 
 async function status(i){
   try { return (await navigator.permissions.query({name:i.nama})).state; }
