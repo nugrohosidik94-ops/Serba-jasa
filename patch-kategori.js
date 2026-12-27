@@ -459,6 +459,8 @@
           st: "menunggu", at: id, la: a.la, lo: a.lo, ob: "c", nh: [{ b: "c", h: total, t: id }]
         });
       } catch (e) { if (btn) { btn.disabled = false; btn.textContent = "Pesan sekarang · " + rp(total); } toast(err(e)); return; }
+      /* beri tahu toko: pesanan menu tidak lewat kirimPesanan, jadi notifikasinya dikirim di sini */
+      if (typeof window.kirimNotif === "function") window.kirimNotif(j.uid, "pesanan_baru", j.n);
       CART = { jid: null, q: {}, note: "" };
       var ov = q("#sjc"); if (ov) ov.remove();
       if (typeof S !== "undefined") { if (S.role !== "c" && typeof setRole === "function") setRole("c"); S.tab = "pesanan"; S.det = null; S.cat = null; }
