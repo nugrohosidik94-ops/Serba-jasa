@@ -34,3 +34,31 @@ main .card:has(button[onclick^="bayarOnline"]) .row:has(>button[onclick^="bayarO
 main .card:has(button[onclick^="bayarOnline"]) div[style="margin-top:6px"]>.mute:first-child{display:none}
 /* langkah 1-3 disembunyikan untuk transfer; petunjuk QRIS tetap tampil */
 main .card .card .in:not(:has(img[alt="QRIS"])) ol{display:none}
+
+/* === halaman Pembayaran ringkas === */
+.sj-bayar .back{margin:0 0 6px}
+.sj-bayar .card{margin:6px 0!important;box-shadow:none}
+.sj-bayar .card .in{padding:9px 12px}
+.sj-bayar .mute{font-size:12px;line-height:1.35}
+.sj-total{text-align:center;margin:2px 0}
+.sj-total b{display:block;font-size:32px;line-height:1.2}
+.sj-link{background:none;border:0;color:#1d4ed8;font:inherit;font-size:13px;font-weight:700;min-height:32px;cursor:pointer}
+.sj-ganti{display:block;margin:0 auto}
+.sj-bayar:not(.sj-buka) .hs,
+.sj-bayar:not(.sj-buka) .row:has(>[onclick^="bayarOnline"]),
+.sj-bayar:not(.sj-buka) .row:has(>[onclick^="bayarOnline"])+.mute,
+.sj-bayar:not(.sj-buka) .card:has([onclick^="PS="]):not(:has([onclick^="bayarSaldo"],[onclick^="S.isiv"])),
+.sj-bayar ol{display:none}
+.sj-bayar:has(img[alt="QRIS"]) ol{display:block;font-size:11px}
+.sj-bayar img[alt="QRIS"]{max-height:190px;object-fit:contain}
+.sj-bayar .btn{min-height:36px!important;padding:6px 12px!important;font-size:13px!important;border-radius:10px!important}
+.sj-kontak{display:flex;gap:8px;margin:6px 0}
+.sj-kontak .btn{flex:1;text-align:center;margin:0!important;background:var(--card)!important;color:#1d4ed8!important;border:1px solid #c9d6f5!important}
+.sj-bawah{display:flex;gap:8px}
+.sj-bawah .btn{flex:1;text-align:center;min-height:44px!important;font-size:14px!important;background:var(--ora)!important;color:#fff!important;margin:0!important}
+.sj-bantu{text-align:center;font-size:13px}
+.sj-bantu summary{padding:6px;color:#1d4ed8;font-weight:700}
+.sj-bantu .btn{margin:4px!important;width:auto}
+.sj-bayar .stp{display:none}
+.sj-tahap h2{margin:0;font-size:20px}
+.sj-tahap .sj-kontak .btn{padding:6px!important}
