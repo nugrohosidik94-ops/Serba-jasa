@@ -17,20 +17,17 @@
   };
 })();
 
-/* Halaman izin dibuka di atas aplikasi, sehingga tombol kembali hanya menutup halaman ini */
+/* Halaman izin dibuka di atas aplikasi. Tombol kembali diatur patch-perbaikan.js:
+   lapisan berkelas "sjov" ditutup satu langkah, halaman di bawahnya tetap */
 (function () {
   window.sjIzin = function () {
     if (document.getElementById("sjizin")) return;
     var f = document.createElement("iframe");
     f.id = "sjizin";
+    f.className = "sjov";
     f.allow = "microphone; camera; geolocation";
     f.src = "izin-aplikasi.html";
-    f.style.cssText = "position:fixed;inset:0;width:100%;height:100%;border:0;z-index:10070;background:#f4f8ff";
-    history.pushState({ sjizin: 1 }, "");
+    f.style.cssText = "position:fixed;inset:0;width:100%;height:100%;padding:0;margin:0;border:0;z-index:10070;background:#f4f8ff";
     document.body.appendChild(f);
   };
-  window.addEventListener("popstate", function (ev) {
-    var f = document.getElementById("sjizin");
-    if (f) { ev.stopImmediatePropagation(); f.remove(); }
-  }, true);
 })();
