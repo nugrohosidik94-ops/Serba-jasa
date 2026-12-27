@@ -40,14 +40,14 @@
   view = function () {
     var h = _view.apply(this, arguments);
     var lapis = S.det || S.form || S.room || S.omap || S.loc || S.rev || S.lap || S.trk || S.lb || S.lapa || S.pw || S.ep || S.set || S.cat;
-    if (U && UD && S.role === "p" && (S.tab === "home" || S.tab === "jasa") && !lapis && typeof h === "string") return kartuLibur() + h;
+    if (U && UD && S.role === "p" && (S.tab === "jasa") && !lapis && typeof h === "string") return kartuLibur() + h;
     return h;
   };
 
   /* Tombol dan peringatan di tab Masuk */
   var _masuk = masukBaru;
   masukBaru = function () {
-    var p = PEN[U.uid], atas = kartuLibur();
+    var p = PEN[U.uid], atas = "";
     if (p && p.n) atas += '<div class="nt">⚠️ ' + p.n + " pesanan kedaluwarsa dalam 30 hari. " +
       (p.sampai > Date.now()
         ? "Urutan jasa Anda diturunkan sampai " + new Date(p.sampai).toLocaleDateString("id-ID") + "."
