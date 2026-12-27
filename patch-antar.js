@@ -26,6 +26,11 @@
     if (makanan(o)) { var r = ojekDari(o.id); return r ? { f: o, r: r } : null; }
     return null;
   }
+  function pakaiOjek(o) { return makanan(o) && /Ongkir Rp[\d.]+ \(ojek/.test(String(o.catatan)); }
+  function ongkir(o) { var m = /Ongkir Rp([\d.]+) \(ojek/.exec(String(o.catatan || "")); return m ? parseInt(m[1].replace(/\./g, ""), 10) : 0; }
+  function belumLunas(o) { return o.st === "diterima" && ["belum", "ditolak"].indexOf(pay(o)) >= 0; }
+  function hargaMakanan(o) { try { return bayarJumlah(o); } catch (_) { return +o.h || 0; } }
+  var TOMBOL_FOTO = /<label[^>]*>(?:(?!<\/label>)[\s\S])*?selesaiFoto\([^>]*><\/label>/g;
   var $q = function (s) { return document.querySelector(s); };
 
   function gaya() {
@@ -45,7 +50,9 @@
   var _bo = window.bayarOnline;
   if (typeof _bo === "function") {
     window.bayarOnline = async function (id) {
-      var p = pasangan(cariO(id));
+      var o = cariO(id), p = pasangan(o);
+      /* ojek belum ada (bayar dulu): pesanan makanan dengan ojek tetap satu tagihan */
+      if (!p && o && pakaiOjek(o)) p = { f: o, r: null };
       if (!p) return _bo.apply(this, arguments);
       try {
         toast("Membuka pembayaran...");
@@ -55,7 +62,7 @@
           onSuccess: function () {
             toast("Pembayaran berhasil. Makanan dan ongkir otomatis menjadi Lunas.");
             /* beri tahu toko agar mulai memasak */
-            if (typeof window.kirimNotif === "function") window.kirimNotif(p.f.pen, "pembayaran", "Pesanan " + p.f.jn + " sudah dibayar. Pastikan Lunas, lalu masak.");
+            if (typeof window.kirimNotif === "function") window.kirimNotif(p.f.pen, "pembayaran", "Pesanan " + p.f.jn + " sudah dibayar. " + (p.r ? "Pastikan Lunas, lalu masak." : "Buka aplikasi agar ojek dicarikan."));
           },
           onPending: function () { toast("Menunggu pembayaran. Selesaikan sesuai instruksi."); },
           onError: function () { toast("Pembayaran gagal, silakan coba lagi."); },
@@ -96,6 +103,30 @@
     } catch (e) { toast((e && e.message) || "Gagal memeriksa kode"); }
   };
 
+  // ---- Pencari: pesanan dengan ojek hanya bisa dibayar online, satu kali (makanan + ongkir)
+  var _bu = window.bayarUI;
+  if (typeof _bu === "function") {
+    window.bayarUI = function (o) {
+      if (!pakaiOjek(o) || pasangan(o)) return _bu.apply(this, arguments);
+      var m = hargaMakanan(o), g = ongkir(o);
+      return '<div class="card" style="margin:10px 0 0"><div class="in"><div class="row"><span>Makanan</span><b>' + rp(m) + '</b></div>' +
+        '<div class="row"><span>Ongkir ojek</span><b>' + rp(g) + '</b></div><div class="row"><span><b>Total, bayar sekali</b></span><b>' + rp(m + g) + '</b></div>' +
+        (window.GWDOWN ? '<div class="mute" style="margin-top:8px">⚠️ Pembayaran online sedang belum aktif. Coba lagi nanti.</div>'
+          : '<button class="btn y" style="width:100%;margin-top:10px" onclick="bayarOnline(\'' + o.id + '\')">💳 Bayar online (QRIS, VA, e-wallet)</button>') +
+        '<div class="mute" style="margin-top:6px">Setelah lunas, toko memasak dan mencarikan ojek.</div></div></div>';
+    };
+  }
+
+  // judul halaman Pembayaran: total yang dibayar sudah termasuk ongkir ojek
+  var _bp = window.bayarPage;
+  if (typeof _bp === "function") {
+    window.bayarPage = function (o) {
+      var h = _bp.apply(this, arguments);
+      if (!pakaiOjek(o) || pasangan(o)) return h;
+      return h.replace(/(Total yang dibayar<\/span><b[^>]*>)[^<]*/, "$1" + rp(hargaMakanan(o) + ongkir(o)));
+    };
+  }
+
   // ---- Tampilan di kartu pesanan
   var _ak = window.aksi;
   if (typeof _ak === "function") {
@@ -106,7 +137,13 @@
           if (makanan(o) && o.st === "diterima" && pay(o) !== "lunas")
             h += '<div class="mute" style="margin:6px 0">👨‍🍳 Toko mulai memasak setelah pembayaran lunas.</div>';
           var p = pasangan(o);
-          if (!p) return h;
+          if (!p) {
+            if (pakaiOjek(o) && belumLunas(o))
+              h += '<div class="mute" style="margin:6px 0">💡 Makanan ' + rp(o.h) + ' + ongkir ' + rp(ongkir(o)) + ' = ' + rp(o.h + ongkir(o)) + ' (sebelum diskon, bila ada). Dibayar sekali lewat tombol bayar.</div>';
+            else if (pakaiOjek(o) && o.st === "diterima" && pay(o) === "lunas")
+              h += '<div class="mute" style="margin:6px 0">🏍️ Toko sedang mencarikan ojek pengantar. Kode serah-terima muncul setelah ojek didapat.</div>';
+            return h;
+          }
           var aktifF = p.f.st === "diterima", aktifR = p.r.st === "diterima";
           if (aktifF && aktifR && pay(p.f) !== "lunas" && pay(p.r) !== "lunas")
             h += '<div class="mute" style="margin:6px 0">💡 Makanan ' + rp(p.f.h) + ' + ongkir ' + rp(p.r.h) + ' = ' + rp(p.f.h + p.r.h) + ' (sebelum diskon, bila ada). Dibayar sekali lewat tombol bayar.</div>';
@@ -114,10 +151,15 @@
             h += '<div class="row" style="margin-top:8px;justify-content:flex-start"><button class="btn s y" onclick="sjKode(\'' + p.r.id + '\')">🔑 Lihat kode serah-terima</button></div>';
           return h;
         }
-        if (m === "p" && !antar(o) && /^Pesanan: /.test(String(o.catatan || "")) && /Ongkir Rp/.test(String(o.catatan || "")) && o.st !== "ditolak")
-          h += '<div class="mute" style="margin:6px 0">💰 Anda terima ± ' + rp(Math.round((+o.h || 0) * 0.9)) + ' (makanan ' + rp(+o.h || 0) + ' dikurangi komisi 10%). Ongkir dibayar pencari langsung ke ojek.</div>';
+        if (m === "p" && makanan(o) && /Ongkir Rp/.test(String(o.catatan)) && o.st !== "ditolak")
+          h += '<div class="mute" style="margin:6px 0">💰 Anda terima ± ' + rp(Math.round((+o.h || 0) * 0.9)) + (pakaiOjek(o)
+            ? ' (makanan ' + rp(+o.h || 0) + ' dikurangi komisi 10%). Ongkir dibayar pencari bersama makanan, lalu diteruskan ke ojek.</div>'
+            : ' (makanan + ongkir ' + rp(+o.h || 0) + ' dikurangi komisi 10%).</div>');
+        /* toko: ojek yang menyerahkan, jadi tanpa foto laporan; ada tombol cari ojek */
+        if (m === "p" && pakaiOjek(o) && o.st === "diterima" && pay(o) === "lunas" && o.via === "gateway")
+          h = h.replace(TOMBOL_FOTO, "") + '<div class="row" style="margin-top:8px;justify-content:flex-start"><button class="btn s y" onclick="sjCariOjek(\'' + o.id + '\')">🏍️ Cari ojek / cek ojek</button></div>';
         if (m === "p" && antar(o) && o.st === "diterima" && pay(o) === "lunas") {
-          return h + '<div class="sjk-nt">Setelah makanan diterima pencari, minta <b>kode 4 angka</b> dari pencari lalu masukkan di sini.' +
+          return h.replace(TOMBOL_FOTO, "") + '<div class="sjk-nt">Setelah makanan diterima pencari, minta <b>kode 4 angka</b> dari pencari lalu masukkan di sini.' +
             '<input class="sjk-in" id="sjk_' + o.id + '" inputmode="numeric" maxlength="4" placeholder="••••" autocomplete="off">' +
             '<button class="btn s y" onclick="sjSerah(\'' + o.id + '\')">✅ Serahkan pesanan</button></div>';
         }
@@ -131,12 +173,16 @@
     window.oRapi = function (o) {
       var h = _or.apply(this, arguments);
       try {
+        /* ojek: serah-terima pakai kode, bukan foto laporan */
+        if (antar(o) && o.st === "diterima" && pay(o) === "lunas")
+          return h.replace(TOMBOL_FOTO, "").replace("💰 Dana tertahan. Kerjakan lalu kirim foto laporan.", "✅ <b>Sudah lunas.</b> Antar, lalu minta kode 4 angka dari pembeli.");
         if (!makanan(o) || o.st !== "diterima") return h;
-        var sendiri = !/Ongkir Rp[\d.]+ \(ojek/.test(String(o.catatan));
+        var sendiri = !pakaiOjek(o);
+        if (!sendiri && pay(o) === "lunas" && o.via === "gateway") h = h.replace(TOMBOL_FOTO, "");
         return h
           .replace("⏳ Menunggu pembayaran pencari", "⛔ <b>Jangan masak dulu.</b> Menunggu pembayaran pembeli.")
           .replace("⏳ Pembayaran sedang diperiksa admin", "⛔ <b>Jangan masak dulu.</b> Pembayaran sedang diperiksa admin.")
-          .replace("💰 Dana tertahan. Kerjakan lalu kirim foto laporan.", "✅ <b>Sudah lunas, silakan masak.</b>" + (sendiri ? " Setelah diantar, kirim foto laporan." : ""));
+          .replace("💰 Dana tertahan. Kerjakan lalu kirim foto laporan.", "✅ <b>Sudah lunas, silakan masak.</b>" + (sendiri ? " Setelah diantar, kirim foto laporan." : " Ojek dicarikan otomatis."));
       } catch (_) { return h; }
     };
   }

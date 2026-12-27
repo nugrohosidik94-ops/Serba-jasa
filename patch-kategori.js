@@ -426,7 +426,7 @@
         '<div class="card"><div class="in"><div class="row"><span>Makanan</span><b>' + rp(t.sub) + '</b></div><div class="row" style="margin-top:4px"><span>Ongkir' + (ojek ? " ojek" : "") +
         (d != null ? " (" + fk(d) + ")" : "") + "</span><b>" + rp(og) + '</b></div><div class="row" style="margin-top:8px;font-size:17px"><b>Total</b><b class="price">' + rp(t.sub + og) + "</b></div></div></div>" +
         '<div class="mute" style="margin-bottom:8px">' + (ojek
-          ? "Total di atas sudah termasuk ongkir tetap. Bayar sekali setelah toko dan ojek menerima pesanan. Dana ditahan sampai makanan sampai dan Anda memberi kode serah-terima ke ojek."
+          ? "Total di atas sudah termasuk ongkir tetap. Bayar sekali (lewat pembayaran online) setelah toko menerima; setelah lunas, toko mencarikan ojek. Dana ditahan sampai makanan sampai dan Anda memberi kode serah-terima ke ojek."
           : "Bayar setelah toko menerima pesanan. Dana ditahan sampai Anda mengonfirmasi pesanan sudah sampai.") + "</div>" +
         '<button class="btn y" id="sjc_ok" style="width:100%">Pesan sekarang · ' + rp(t.sub + og) + "</button></div>";
       q("#sjc_b").onclick = function () { ov.remove(); updBar(); };
@@ -464,7 +464,7 @@
       CART = { jid: null, q: {}, note: "" };
       var ov = q("#sjc"); if (ov) ov.remove();
       if (typeof S !== "undefined") { if (S.role !== "c" && typeof setRole === "function") setRole("c"); S.tab = "pesanan"; S.det = null; S.cat = null; }
-      toast("Pesanan dikirim ke " + (j.n || "toko") + ". " + (ojek ? "Ojek pengantar dicarikan setelah toko menerima." : "Menunggu konfirmasi."));
+      toast("Pesanan dikirim ke " + (j.n || "toko") + ". " + (ojek ? "Bayar setelah toko menerima." : "Menunggu konfirmasi."));
       render();
     }
 
@@ -491,7 +491,7 @@
           (j._nego === false ? '<div class="nt">Jasa ini diatur "harga pas". Aturan sistem hanya menerima pesanan menu jika "bisa nego" aktif, jadi pesanan makanan akan ditolak. Buat ulang jasa Food & Drink dengan "bisa nego" dicentang.</div>' : "") +
           (j.la ? "" : '<div class="nt">Lokasi toko belum ditandai, jadi jarak dan ongkir tidak bisa dihitung. Tandai lewat tombol Atur lokasi di Jasa saya.</div>') +
           '<div class="mute" style="margin:6px 0">Ongkir mengikuti tarif jasa: dasar ' + rp(j.h) + (j.bkm ? " + " + rp(j.bkm) + "/km" : "") + ". Buka atau tutup toko lewat tombol Libur di Beranda.</div>" +
-          '<div class="mute" style="margin:6px 0' + (ant === "sendiri" ? ";display:none" : "") + '">🏍️ Terima pesanan di tab Pesanan masuk, ojek lalu dicarikan otomatis.</div>' +
+          '<div class="mute" style="margin:6px 0' + (ant === "sendiri" ? ";display:none" : "") + '">🏍️ Terima pesanan di tab Pesanan masuk. Setelah pembeli membayar, ojek dicarikan otomatis.</div>' +
           '<div' + (ant === "sendiri" ? "" : ' style="display:none"') + '><label class="mute">Pengantaran</label><select id="sjm_a"><option value="ojek"' + (ant === "ojek" ? " selected" : "") + '>Ojek Serba Jasa (driver dicarikan otomatis)</option><option value="sendiri"' + (ant === "sendiri" ? " selected" : "") + ">Antar sendiri (ongkir masuk ke toko)</option></select></div>" +
           '<div class="card"><div class="in"><b>' + (e ? "Ubah menu" : "Tambah menu") + "</b>" +
           '<input id="sjm_n" maxlength="40" placeholder="Nama menu, mis. Nasi goreng spesial" value="' + (e ? esc(e.n) : "") + '" style="margin-top:8px">' +
@@ -535,7 +535,7 @@
 
 
     /* ---------- Delivery + ojek: cari driver setelah toko menerima ---------- */
-    /* Pencarian dan pembuatan pesanan ongkir dikerjakan server (Worker), dipicu HP toko atau pembeli. */
+    /* Bayar dulu: setelah pencari membayar lunas, HP toko saja yang mencari ojek. Pekerjaan berat di server (Worker). */
     var ANT = {}, SIBUK = {}, PUSH = "https://serba-jasa-push.nugrohosidik94.workers.dev";
     function infoAntar(o) {
       var c = String((o && o.catatan) || "");
@@ -544,11 +544,8 @@
       var h = parseInt(m[1].replace(/\./g, ""), 10), k = parseFloat(m[2].replace(",", "."));
       return h >= 1000 && h <= 1000000 && isFinite(k) && k >= 0 && k <= 200 ? { h: h, km: k } : null;
     }
-    function driverSudahAda(o) {
-      return (typeof OM !== "undefined" && OM ? OM : []).some(function (x) {
-        return x.catatan && String(x.catatan).indexOf("Antar makanan #" + o.id) === 0 && ["ditolak", "dibatalkan", "kedaluwarsa"].indexOf(x.st) < 0;
-      });
-    }
+    /* toko boleh mencari ojek hanya untuk pesanan yang sudah lunas lewat pembayaran online */
+    function siapCari(o) { return !!o && o.st === "diterima" && pay(o) === "lunas" && o.via === "gateway" && !!infoAntar(o); }
     function tutupSheet() { var e = q("#sjo"); if (e) e.remove(); }
     function tampilSheet(html) {
       gaya();
@@ -562,62 +559,78 @@
       e.innerHTML = html;
       return e;
     }
-    function sheet(o, st, sebagaiToko) {
-      var siapa = sebagaiToko ? "Pesanan " + esc(o.cn || "pembeli") : "Pesanan dari " + esc(o.jn || "toko");
+    function sheet(o, st) {
+      var siapa = "Pesanan " + esc(o.cn || "pembeli") + " (sudah lunas)";
       var nama = st.status === "cari" ? "🏍️ Mencari ojek pengantar..." : st.status === "nolokasi" ? "Lokasi toko belum ditandai" : "Belum ada ojek yang menerima";
       var isi = st.status === "cari" ? siapa + ". Ojek terdekat sudah dipanggil, biasanya paling lama 3 menit." :
         st.status === "nolokasi" ? "Tandai lokasi toko di Jasa saya, lalu cari lagi." : siapa + " tetap berjalan. Coba cari ojek lagi.";
       tampilSheet("<b>" + nama + '</b><div class="mute" style="margin:6px 0">' + isi + '</div><div class="row" style="gap:8px">' +
         (st.status === "cari" ? '<button class="btn o" id="sjo_b" style="flex:1">Batalkan pencarian</button>' : '<button class="btn y" id="sjo_r" style="flex:1">Cari lagi</button>') +
-        '<button class="btn o" id="sjo_t" style="flex:1">Tutup</button></div>');
+        '<button class="btn o" id="sjo_t" style="flex:1">Tutup</button></div>' +
+        '<button class="btn o" id="sjo_s" style="width:100%;margin-top:8px">🛵 Antar sendiri (ongkir ' + rp((infoAntar(o) || {}).h || 0) + ' masuk ke toko)</button>');
       st.tampil = true;
       var r = q("#sjo_r");
-      if (r) r.onclick = function () { tutupSheet(); panggil(o, sebagaiToko, true); };
+      if (r) r.onclick = function () { tutupSheet(); panggil(o, true); };
+      q("#sjo_s").onclick = function () { antarSendiri(o); };
       q("#sjo_t").onclick = function () { st.sembunyi = true; tutupSheet(); };
       var b = q("#sjo_b");
-      if (b) b.onclick = function () { tutupSheet(); batalkan(o, sebagaiToko); };
+      if (b) b.onclick = function () { tutupSheet(); batalkan(o); };
+    }
+    function antarSendiri(o) {
+      var id = String(o.id);
+      if (!confirm("Antar sendiri pesanan ini? Ojek tidak dicari lagi, dan ongkir masuk ke toko.")) return;
+      panggilGw("/antar/sendiri", { oid: id }).then(function () {
+        ANT[id] = { status: "selesai", at: Date.now() };
+        tutupSheet();
+        toast("Silakan antar. Setelah sampai, kirim foto laporan selesai.");
+      }).catch(function (e) { toast((e && e.message) || "Gagal. Coba lagi."); });
     }
     function kirim(jalur, isi) {
       return U.getIdToken().then(function (tk) {
         return fetch(PUSH + jalur, { method: "POST", headers: { Authorization: "Bearer " + tk, "Content-Type": "application/json" }, body: JSON.stringify(isi) });
       }).then(function (r) { if (!r.ok) throw new Error("antar " + r.status); return r.json(); });
     }
-    function batalkan(o, sebagaiToko) {
+    function batalkan(o) {
       var id = String(o.id);
       kirim("/antar/batal", { oid: id }).then(function (x) {
         var st = ANT[id] = { status: x.status, at: Date.now(), tampil: true };
-        if (x.status === "habis") sheet(o, st, sebagaiToko);
+        if (x.status === "habis") sheet(o, st);
       }).catch(function () { toast("Gagal membatalkan. Coba lagi."); });
     }
-    function panggil(o, sebagaiToko, ulang) {
+    function panggil(o, ulang, diminta) {
       var id = String(o.id);
       if (SIBUK[id]) return;
       SIBUK[id] = 1;
       var lama = ANT[id] || {};
+      if (diminta) lama.sembunyi = false;
       kirim("/antar/cari", { oid: id, ulang: !!ulang }).then(function (x) {
         var st = ANT[id] = { status: x.status, at: Date.now(), tampil: lama.tampil, sembunyi: ulang ? false : lama.sembunyi };
         if (x.status === "dibuat") {
-          if (lama.status === "cari") { toast("Ojek pengantar ditemukan" + (x.dn ? ": " + x.dn : "") + (sebagaiToko ? "" : ". Bayar di tab Pesanan.")); tutupSheet(); }
-        } else if (x.status === "selesai") { if (lama.tampil) tutupSheet(); }
-        else if (!st.sembunyi) sheet(o, st, sebagaiToko);
+          if (lama.status === "cari" || diminta) { toast("Ojek pengantar sudah didapat" + (x.dn ? ": " + x.dn : "")); tutupSheet(); }
+        } else if (x.status === "selesai" || x.status === "belumbayar") {
+          if (lama.tampil) tutupSheet();
+          if (diminta && x.status === "belumbayar") toast("Ongkir belum dibayar lewat pembayaran online.");
+        } else if (!st.sembunyi) sheet(o, st);
       }).catch(function (e) {
         console.warn("antar", e);
+        if (diminta) toast("Gagal mencari ojek. Coba lagi.");
         ANT[id] = { status: "gagal", at: Date.now(), tampil: lama.tampil, sembunyi: lama.sembunyi };
       }).then(function () { delete SIBUK[id]; });
     }
+    /* tombol "Cari ojek" di kartu pesanan toko */
+    window.sjCariOjek = function (id) {
+      var o = (typeof OI !== "undefined" && OI ? OI : []).find(function (x) { return String(x.id) === String(id); });
+      if (siapCari(o)) panggil(o, false, true);
+    };
     function cekAntar() {
       if (typeof U === "undefined" || !U || !UD) return;
-      var daftar = [];
-      if (typeof OI !== "undefined" && OI) OI.forEach(function (o) { daftar.push([o, true]); });
-      if (typeof OM !== "undefined" && OM) OM.forEach(function (o) { if (!driverSudahAda(o)) daftar.push([o, false]); });
-      daftar.forEach(function (p) {
-        var o = p[0];
-        if (o.st !== "diterima" || !infoAntar(o) || Date.now() - (o.ta || o.at || 0) > 7200000) return;
+      (typeof OI !== "undefined" && OI ? OI : []).forEach(function (o) {
+        if (!siapCari(o) || Date.now() - (o.tp || o.ta || o.at || 0) > 7200000) return;
         var st = ANT[String(o.id)];
         /* "dibuat"/"selesai"/"habis" cukup diperiksa sesekali; selama mencari diperiksa tiap 10 detik */
-        var jeda = !st ? 0 : st.status === "cari" ? 10000 : st.status === "gagal" ? 30000 : 180000;
+        var jeda = !st ? 0 : st.status === "cari" ? 10000 : st.status === "gagal" || st.status === "belumbayar" ? 30000 : 180000;
         if (st && Date.now() - st.at < jeda) return;
-        panggil(o, p[1], false);
+        panggil(o, false);
       });
     }
     setInterval(function () { try { cekAntar(); } catch (e) { console.warn("antar", e); } }, 4000);
@@ -702,7 +715,7 @@
       if (bs) { if (del) { bs.textContent = "Daftar toko, lalu isi menu"; } else if (bs.textContent === "Daftar toko, lalu isi menu") bs.textContent = "Simpan jasa"; }
       if (del && !blok) {
         var fl = q("#fl");
-        if (fl) fl.insertAdjacentHTML("beforebegin", '<div id="dlx" class="mute" style="margin:0 0 10px"><b>Khusus pemilik warung atau toko.</b><br>1. Isi nama, alamat, dan tandai lokasi di peta<br>2. Isi menu dan harga<br>3. Terima pesanan, ojek dicarikan otomatis</div>');
+        if (fl) fl.insertAdjacentHTML("beforebegin", '<div id="dlx" class="mute" style="margin:0 0 10px"><b>Khusus pemilik warung atau toko.</b><br>1. Isi nama, alamat, dan tandai lokasi di peta<br>2. Isi menu dan harga<br>3. Terima pesanan; setelah dibayar, ojek dicarikan otomatis</div>');
       } else if (!del && blok) blok.remove();
     }
     document.addEventListener("change", function (e) { if (e.target && e.target.id === "fk") terapDel(); });

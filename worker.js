@@ -250,6 +250,7 @@ async function buat(env, req) {
   // [DELIVERY] makanan + ongkir ojek dibayar sekali lewat /antar/buat-transaksi (mencegah tagihan ganda)
   if (String(o.catatan || "").startsWith(ANTAR) || (String(o.catatan || "").startsWith("Pesanan: ") && await cariOjekAntar(env, uid, oid)))
     throw new HttpErr(409, "Pesanan Delivery dibayar sekali bersama ongkir. Gunakan tombol bayar di pesanan makanan.");
+  if (ongkirCatatan(o)) throw new HttpErr(409, "Pesanan dengan ojek dibayar sekali beserta ongkir. Tutup lalu buka lagi aplikasi, kemudian bayar.");
 
   const r = await hitung(env, o);
   if (!Number.isInteger(r.bayar) || r.bayar < 1) throw new HttpErr(409, "Nominal pesanan tidak valid.");
@@ -325,6 +326,8 @@ async function webhook(env, req) {
   if (Math.round(Number(s.gross_amount)) !== g.amt) { await updateDoc(env, tpath, {st: "perlu-cek", cat: "nominal berbeda"}); return reply("ok", 200); }
   // [ISI SALDO] pembayaran isi saldo: kreditkan ke dompet
   if (g.tipe === "isi") { await isiLunas(env, b.order_id, g); return reply("ok", 200); }
+  // [DELIVERY] bayar di muka: makanan + ongkir ojek (ojek dicari toko setelah lunas)
+  if (g.ojk) { await lunasMakanan(env, b.order_id, g); return reply("ok", 200); }
   // [DELIVERY] pembayaran gabungan makanan + ongkir ojek
   if (g.oid2) { await lunasAntar(env, b.order_id, g); return reply("ok", 200); }
 
@@ -374,7 +377,8 @@ async function antarBuat(env, req) {
   if (f.cus !== uid) throw new HttpErr(403, "Bukan pesanan Anda.");
   if (!String(f.catatan || "").startsWith("Pesanan: ")) throw new HttpErr(409, "Bukan pesanan makanan.");
   const rs = await cariOjekAntar(env, uid, fid);
-  if (!rs) throw new HttpErr(409, "Ojek belum menerima antaran ini. Tunggu ojek, lalu bayar.");
+  // Alur "bayar dulu": belum ada ojek. Pencari membayar makanan + ongkir sekali, ojek dicari toko setelah lunas.
+  if (!rs) return antarBayarDulu(env, uid, fid, f);
   const rid = rs.id, r = rs.data;
   for (const o of [f, r]) {
     if (o.st !== "diterima" || !["belum", "ditolak"].includes(o.pay || "belum")) throw new HttpErr(409, "Pesanan ini tidak bisa dibayar sekarang.");
@@ -435,6 +439,110 @@ async function lunasAntar(env, orderId, g) {
       t.update(tpath, {st: "perlu-cek", cat: "dibayar tapi pesanan Delivery (makanan/ongkir) tidak bisa dilunasi otomatis (refund manual?)"});
     }
   });
+}
+
+// ---------- [DELIVERY] Bayar dulu: satu tagihan (makanan + ongkir), ojek dicari toko setelah lunas ----------
+// Ongkir dibaca dari catatan pesanan yang dibuat saat pencari memesan.
+function ongkirCatatan(o) {
+  const c = String((o && o.catatan) || "");
+  const m = c.startsWith("Pesanan: ") && /Ongkir Rp([\d.]+) \(ojek, [\d,]+ km\)/.exec(c);
+  if (!m) return 0;
+  const h = parseInt(m[1].replace(/\./g, ""), 10);
+  return h >= 1000 && h <= 1000000 ? h : 0;
+}
+
+async function antarBayarDulu(env, uid, fid, f) {
+  if (f.st !== "diterima" || !["belum", "ditolak"].includes(f.pay || "belum")) throw new HttpErr(409, "Pesanan ini tidak bisa dibayar sekarang.");
+  const ong = ongkirCatatan(f);
+  if (!ong) throw new HttpErr(409, "Pesanan ini tidak memakai ojek.");
+  const u = ((await getDoc(env, "users/" + uid)) || {}).data || {};
+  if (u.blok) throw new HttpErr(403, "Akun diblokir.");
+  const hf = await hitung(env, f), total = hf.bayar + ong;
+  if (!Number.isInteger(hf.bayar) || hf.bayar < 1) throw new HttpErr(409, "Nominal pesanan tidak valid.");
+  const out = (token, url) => ({token, url, clientKey: env.MIDTRANS_CLIENT_KEY, snapJs: SNAP(env) + "/snap/snap.js", total});
+
+  const lama = await query(env, "gwtrx", [["oid", "EQUAL", fid], ["st", "EQUAL", "menunggu"]]);
+  const pakai = lama.find((x) => x.data.uid === uid && x.data.ojk && x.data.amt === total && x.data.tok && Date.now() - x.data.at < 23 * 3600000);
+  if (pakai) return out(pakai.data.tok, pakai.data.url);
+
+  const orderId = `SJ-${fid}-${Date.now()}`;
+  const pm = (env.PAY_METHODS || "").split(",").map((x) => x.trim()).filter(Boolean);
+  const res = await fetch(SNAP(env) + "/snap/v1/transactions", {
+    method: "POST",
+    headers: {"Content-Type": "application/json", Accept: "application/json", Authorization: basic(env)},
+    body: JSON.stringify({
+      transaction_details: {order_id: orderId, gross_amount: total},
+      item_details: [
+        {id: fid, price: hf.bayar, quantity: 1, name: ("Makanan: " + String(f.jn || "Toko")).slice(0, 50)},
+        {id: "ongkir", price: ong, quantity: 1, name: "Ongkir ojek"},
+      ],
+      customer_details: {first_name: String(f.cn || "Pelanggan").slice(0, 40), phone: f.hp || undefined},
+      expiry: {unit: "hours", duration: 24},
+      ...(pm.length ? {enabled_payments: pm} : {}),
+      callbacks: {finish: env.SITE_URL || undefined},
+    }),
+  });
+  const j = await res.json().catch(() => ({}));
+  if (!res.ok || !j.redirect_url) { console.error("Midtrans", res.status, JSON.stringify(j)); throw new HttpErr(502, "Gateway pembayaran gagal."); }
+  await setDoc(env, "gwtrx/" + orderId, {oid: fid, ojk: true, ong, uid, amt: total, st: "menunggu", at: Date.now(), tok: j.token, url: j.redirect_url});
+  return out(j.token, j.redirect_url);
+}
+
+// Webhook: pesanan makanan dilunasi; ongkir tetap ditahan di transaksi sampai ojek menerima.
+async function lunasMakanan(env, orderId, g) {
+  const tpath = "gwtrx/" + orderId, fp = "pesanan/" + g.oid;
+  const f0 = await getDoc(env, fp), h = f0 ? await hitung(env, f0.data) : null;
+  await runTx(env, async (t) => {
+    const pk = h && h.prev ? "pakai/" + h.prev : null;
+    const a = await t.get(tpath), f = await t.get(fp), x = pk ? await t.get(pk) : null;
+    if (!a || a.data.st === "lunas") return;
+    const o = f ? f.data : null;
+    if (o && o.st === "diterima" && ["belum", "ditolak"].includes(o.pay || "belum") && h && h.bayar + g.ong === g.amt && !x) {
+      const now = Date.now();
+      t.update(fp, {pay: "lunas", kom: h.kom, net: h.net, pot: h.pot, tp: now, via: "gateway", lp: true, ...(h.prev ? {prev: h.prev} : {})});
+      if (pk) t.set(pk, {uid: o.cus, oid: g.oid, at: now});
+      t.update(tpath, {st: "lunas", tp: now});
+    } else {
+      t.update(tpath, {st: "perlu-cek", cat: "dibayar tapi pesanan Delivery tidak bisa dilunasi otomatis (refund manual?)"});
+    }
+  });
+}
+
+// Toko mengantar sendiri (tidak ada ojek): ongkir yang sudah dibayar menjadi bagian toko.
+async function antarSendiri(env, req) {
+  const uid = await authUid(env, req);
+  const body = await req.json().catch(() => ({}));
+  const fid = String(body.oid || "");
+  if (!/^[A-Za-z0-9_-]{1,60}$/.test(fid)) throw new HttpErr(400, "ID pesanan tidak valid.");
+  const fp = "pesanan/" + fid, fs = await getDoc(env, fp);
+  if (!fs) throw new HttpErr(404, "Pesanan tidak ditemukan.");
+  if (fs.data.pen !== uid) throw new HttpErr(403, "Bukan pesanan Anda.");
+  const trx = (await query(env, "gwtrx", [["oid", "EQUAL", fid], ["st", "EQUAL", "lunas"]])).find((x) => x.data.ojk);
+  if (!trx) throw new HttpErr(409, "Belum ada pembayaran ongkir untuk pesanan ini.");
+  const g0 = Number(trx.data.ong) || 0, baru = await hitung(env, {...fs.data, h: fs.data.h + g0});
+  let tolak = "", ong = 0;
+  await runTx(env, async (t) => {
+    tolak = ""; ong = 0;
+    const g = await t.get("gwtrx/" + trx.id), f = await t.get(fp), kunci = await t.get("antarkunci/" + fid);
+    const o = f && f.data;
+    if (!o || o.st !== "diterima" || o.pay !== "lunas" || !g || g.data.st !== "lunas") { tolak = "Pesanan sudah berubah."; return; }
+    if (!ongkirCatatan(o) || g.data.sendiri) { tolak = "Pesanan ini sudah diatur antar sendiri."; return; }
+    if (g.data.oid2) {
+      const r = await t.get("pesanan/" + g.data.oid2);
+      if (r && !["ditolak", "dibatalkan", "kedaluwarsa"].includes(r.data.st)) { tolak = "Ojek sudah menerima pesanan ini."; return; }
+    }
+    const rid = kunci && String(kunci.data.rid || "");
+    const rq = rid ? await t.get("ojekreq/" + rid) : null;
+    if (rq && rq.data.st === "diambil" && !g.data.oid2) { tolak = "Ojek baru saja menerima. Tunggu sebentar."; return; }
+    ong = g.data.ong;
+    // Potongan langganan tidak berubah; komisi dihitung ulang dari harga makanan + ongkir.
+    const h = o.h + ong, kom = Math.max(0, baru.gross - (o.pot || 0));
+    if (rq && rq.data.st === "cari") t.update("ojekreq/" + rid, {st: "batal"});
+    t.update(fp, {h, kom, net: h - baru.gross, catatan: String(o.catatan).replace(/ \(ojek, [\d,]+ km\)/, "")});
+    t.update("gwtrx/" + trx.id, {sendiri: true});
+  });
+  if (tolak) throw new HttpErr(409, tolak);
+  return {ok: true, ong};
 }
 
 async function kodeAntar(env, rid) {
@@ -1356,6 +1464,7 @@ export default {
       if (req.method === "POST" && url.pathname === "/buat-transaksi") return reply(await buat(env, req), 200, cors);
       if (req.method === "POST" && url.pathname === "/webhook") return await webhook(env, req);
       if (req.method === "POST" && url.pathname === "/antar/buat-transaksi") return reply(await antarBuat(env, req), 200, cors);
+      if (req.method === "POST" && url.pathname === "/antar/sendiri") return reply(await antarSendiri(env, req), 200, cors);
       if (req.method === "POST" && url.pathname === "/antar/kode") return reply(await antarKode(env, req), 200, cors);
       if (req.method === "POST" && url.pathname === "/antar/serah") return reply(await antarSerah(env, req), 200, cors);
       if (req.method === "POST" && url.pathname === "/refund") return reply(await refund(env, req), 200, cors);
@@ -1376,7 +1485,7 @@ export default {
       if (req.method === "POST" && url.pathname === "/2fa/verifikasi") return reply(await otpVerifikasi(env, req), 200, cors);
       if (req.method === "POST" && url.pathname === "/kyc/kirim") return reply(await kycKirim(env, req), 200, cors);
       if (req.method === "POST" && url.pathname === "/admin/kyc/lihat") return reply(await kycLihat(env, req), 200, cors);
-      if (req.method === "GET" && url.pathname === "/") return reply("Serba Jasa pay: aktif", 200);
+      if (req.method === "GET" && url.pathname === "/") return reply("Serba Jasa pay: aktif v2", 200);
       return reply({error: "Tidak ditemukan"}, 404, cors);
     } catch (e) {
       if (e instanceof HttpErr) return reply({error: e.message, ...(e.field ? {field: e.field} : {})}, e.status, cors);
@@ -1390,3 +1499,4 @@ export default {
       : lepasOtomatis(env).catch((e) => console.error("lepasOtomatis", e)).then(() => migrasiKyc(env)).catch((e) => console.error("migrasiKyc", e)));
   },
 };
+// SELESAI pay v2
