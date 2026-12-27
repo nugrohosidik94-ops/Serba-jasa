@@ -29,8 +29,8 @@
     history.pushState({ sjizin: 1 }, "");
     document.body.appendChild(f);
   };
-  window.addEventListener("popstate", function () {
+  window.addEventListener("popstate", function (ev) {
     var f = document.getElementById("sjizin");
-    if (f) f.remove();
-  });
+    if (f) { ev.stopImmediatePropagation(); f.remove(); }
+  }, true);
 })();
