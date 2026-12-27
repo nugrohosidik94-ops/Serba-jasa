@@ -27,14 +27,27 @@
     sibuk = false;
   };
 
-  /* Tombol dan peringatan di tab Masuk */
-  var _masuk = masukBaru;
-  masukBaru = function () {
-    var l = LIBUR[U.uid], p = PEN[U.uid], atas =
-      '<div class="card"><div class="in"><div class="row"><div><b>' + (l ? "Sedang libur" : "Tersedia") +
+  function kartuLibur() {
+    var l = LIBUR[U.uid];
+    return '<div class="card"><div class="in"><div class="row"><div><b>' + (l ? "Sedang libur" : "Tersedia") +
       '</b><div class="mute">' + (l ? "Pesanan baru tidak bisa masuk" : "Menerima pesanan baru") +
       '</div></div><button class="btn s ' + (l ? "y" : "o") + '" onclick="gantiLibur()">' +
       (l ? "Aktif lagi" : "Libur") + "</button></div></div></div>";
+  }
+
+  /* Tombol yang sama di Beranda dan Jasa saya penyedia (tab Masuk kini ada di dalam Menu) */
+  var _view = view;
+  view = function () {
+    var h = _view.apply(this, arguments);
+    var lapis = S.det || S.form || S.room || S.omap || S.loc || S.rev || S.lap || S.trk || S.lb || S.lapa || S.pw || S.ep || S.set || S.cat;
+    if (U && UD && S.role === "p" && (S.tab === "home" || S.tab === "jasa") && !lapis && typeof h === "string") return kartuLibur() + h;
+    return h;
+  };
+
+  /* Tombol dan peringatan di tab Masuk */
+  var _masuk = masukBaru;
+  masukBaru = function () {
+    var p = PEN[U.uid], atas = kartuLibur();
     if (p && p.n) atas += '<div class="nt">⚠️ ' + p.n + " pesanan kedaluwarsa dalam 30 hari. " +
       (p.sampai > Date.now()
         ? "Urutan jasa Anda diturunkan sampai " + new Date(p.sampai).toLocaleDateString("id-ID") + "."

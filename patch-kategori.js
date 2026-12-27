@@ -298,8 +298,7 @@
             "</div></div>";
         }).join("");
       }
-      if (lain.length) h += "<h3>Layanan antar dan pesanan lainnya</h3>" + lain.map(function (x) { return card(x.j); }).join("");
-      if (!toko.length && !lain.length) h += '<p class="mute">' + (t ? "Toko atau menu tidak ditemukan." : "Belum ada toko Food & Drink. Penyedia bisa membuat jasa Food & Drink lalu mengisi menu lewat Jasa saya, Kelola menu.") + "</p>";
+      if (!toko.length) h += '<p class="mute">' + (t ? "Toko atau menu tidak ditemukan." : "Belum ada warung atau toko yang buka di Food & Drink.") + "</p>";
       return h;
     }
     function chips() {
@@ -312,7 +311,7 @@
     function deliveryHome() {
       var a = dAddr();
       return '<button class="back" onclick="S.cat=null;render()">‹ Kembali</button>' +
-        '<div class="hero2" style="padding:16px"><h2 style="margin:0">Food &amp; Drink</h2><div style="opacity:.9;font-size:13px;margin-top:4px">Pesan Antar · Pesan makanan dan kebutuhan, diantar sampai rumah</div></div>' +
+        '<div class="hero2" style="padding:16px"><h2 style="margin:0">Food &amp; Drink</h2><div style="opacity:.9;font-size:13px;margin-top:4px">Pilih toko → pilih menu → pesan. Ojek dicarikan otomatis.</div></div>' +
         '<div class="card" style="margin-top:12px"><div class="in row"><div style="min-width:0"><div class="mute">Antar ke</div><b style="display:block;overflow:hidden;text-overflow:ellipsis;white-space:nowrap">' +
         (a ? esc(a.txt) : "Belum dipilih") + '</b></div><button class="btn s o" onclick="sjDAlamat()">' + (a ? "Ubah" : "Pilih alamat") + "</button></div></div>" +
         '<input id="dq" placeholder="Cari toko atau menu, mis. nasi goreng" value="' + esc(DF.q) + '" oninput="sjDQ(this.value)">' +
@@ -489,8 +488,9 @@
         ov.innerHTML = '<div class="sjw"><div class="row"><h2 style="margin:0">Menu ' + esc(j.n) + '</h2><button class="btn s o" id="sjm_x">Tutup</button></div>' +
           (j._nego === false ? '<div class="nt">Jasa ini diatur "harga pas". Aturan sistem hanya menerima pesanan menu jika "bisa nego" aktif, jadi pesanan makanan akan ditolak. Buat ulang jasa Food & Drink dengan "bisa nego" dicentang.</div>' : "") +
           (j.la ? "" : '<div class="nt">Lokasi toko belum ditandai, jadi jarak dan ongkir tidak bisa dihitung. Tandai lewat tombol Atur lokasi di Jasa saya.</div>') +
-          '<div class="mute" style="margin:6px 0">Ongkir mengikuti tarif jasa: dasar ' + rp(j.h) + (j.bkm ? " + " + rp(j.bkm) + "/km" : "") + ". Buka atau tutup toko lewat tombol Libur di tab Masuk.</div>" +
-          '<label class="mute">Pengantaran</label><select id="sjm_a"><option value="ojek"' + (ant === "ojek" ? " selected" : "") + '>Ojek Serba Jasa (driver dicarikan otomatis)</option><option value="sendiri"' + (ant === "sendiri" ? " selected" : "") + ">Antar sendiri (ongkir masuk ke toko)</option></select>" +
+          '<div class="mute" style="margin:6px 0">Ongkir mengikuti tarif jasa: dasar ' + rp(j.h) + (j.bkm ? " + " + rp(j.bkm) + "/km" : "") + ". Buka atau tutup toko lewat tombol Libur di Beranda.</div>" +
+          '<div class="mute" style="margin:6px 0' + (ant === "sendiri" ? ";display:none" : "") + '">🏍️ Terima pesanan di tab Pesanan masuk, ojek lalu dicarikan otomatis.</div>' +
+          '<div' + (ant === "sendiri" ? "" : ' style="display:none"') + '><label class="mute">Pengantaran</label><select id="sjm_a"><option value="ojek"' + (ant === "ojek" ? " selected" : "") + '>Ojek Serba Jasa (driver dicarikan otomatis)</option><option value="sendiri"' + (ant === "sendiri" ? " selected" : "") + ">Antar sendiri (ongkir masuk ke toko)</option></select></div>" +
           '<div class="card"><div class="in"><b>' + (e ? "Ubah menu" : "Tambah menu") + "</b>" +
           '<input id="sjm_n" maxlength="40" placeholder="Nama menu, mis. Nasi goreng spesial" value="' + (e ? esc(e.n) : "") + '" style="margin-top:8px">' +
           '<input id="sjm_h" type="number" inputmode="numeric" placeholder="Harga (Rp)" value="' + (e ? e.h : "") + '">' +
@@ -669,11 +669,16 @@
       };
     }
     var _dv = detailView;
-    detailView = function (j) { return hasMenu(j) ? tokoView(j) : _dv.apply(this, arguments); };
+    detailView = function (j) {
+      if (hasMenu(j)) return tokoView(j);
+      var h = _dv.apply(this, arguments);
+      return j && j.k === "Delivery" ? '<div class="nt">Toko ini belum mengisi menu, jadi belum bisa dipesan.</div>' + h : h;
+    };
     var _ps = pesan;
     pesan = function (id) {
       var j = cariJ(id);
       if (hasMenu(j)) { if (typeof S !== "undefined") { S.form = null; S.det = j.id; } render(); return; }
+      if (j && j.k === "Delivery") { toast("Toko ini belum mengisi menu, belum bisa dipesan"); return; }
       return _ps.apply(this, arguments);
     };
     var _js = jasaSaya;
@@ -683,6 +688,7 @@
       J.filter(function (j) { return j.uid === U.uid && j.k === "Delivery"; }).forEach(function (j) {
         var a = '<button class="btn s o" onclick="bukaLoc(' + j.id + ')">';
         h = h.split(a).join('<button class="btn s y" onclick="kelolaMenu(' + j.id + ')">Toko saya · Kelola menu</button>' + a);
+        if (!hasMenu(j)) h = '<div class="nt"><b>' + esc(j.n) + '</b> belum tampil ke pembeli. Ketuk "Kelola menu" lalu isi minimal satu menu.</div>' + h;
       });
       return h;
     };
@@ -697,7 +703,9 @@
 
     /* form "Tambah jasa": label khusus Delivery */
     var teksDel = {
-      fn: "Nama toko atau resto, mis. Warung Bu Sri",
+      fn: "Nama warung atau toko, mis. Warung Bu Sri",
+      fl: "Alamat warung atau toko",
+      fd: "Jualan apa? mis. nasi goreng, es teh",
       fh: "Ongkir dasar / minimum (Rp)",
       fb: "Ongkir per km (Rp)"
     };
@@ -714,9 +722,11 @@
       if (del) { if (fh) fh.value = TARIF.dasar; if (fb) fb.value = TARIF.perKm; if (fng) fng.checked = true; }
       else if (k && k.dataset.wasdel) { if (fh) fh.value = ""; if (fb) fb.value = ""; }
       if (k) k.dataset.wasdel = del ? "1" : "";
+      var bs = q('button[onclick="simpanJasa()"]');
+      if (bs) { if (del) { bs.textContent = "Daftar toko, lalu isi menu"; } else if (bs.textContent === "Daftar toko, lalu isi menu") bs.textContent = "Simpan jasa"; }
       if (del && !blok) {
         var fl = q("#fl");
-        if (fl) fl.insertAdjacentHTML("beforebegin", '<div id="dlx" class="mute" style="margin:0 0 10px">Ongkir dihitung otomatis dengan tarif tetap aplikasi. Setelah disimpan, isi menu lewat Jasa saya, Kelola menu.</div>');
+        if (fl) fl.insertAdjacentHTML("beforebegin", '<div id="dlx" class="mute" style="margin:0 0 10px"><b>Khusus pemilik warung atau toko.</b><br>1. Isi nama, alamat, dan tandai lokasi di peta<br>2. Isi menu dan harga<br>3. Terima pesanan, ojek dicarikan otomatis</div>');
       } else if (!del && blok) blok.remove();
     }
     document.addEventListener("change", function (e) { if (e.target && e.target.id === "fk") terapDel(); });
@@ -724,6 +734,22 @@
     if (typeof tambahView === "function") {
       var _tv = tambahView;
       tambahView = function () { setTimeout(terapDel, 0); return _tv.apply(this, arguments); };
+    }
+
+    /* setelah daftar toko, langsung buka isian menu */
+    if (typeof simpanJasa === "function") {
+      var _sj = simpanJasa;
+      simpanJasa = async function () {
+        var k = q("#fk"), toko = !!k && k.value === "Delivery";
+        if (toko && typeof PIN !== "undefined" && !PIN) { toast("Tandai lokasi toko di peta dulu"); return; }
+        var lama = {}; J.forEach(function (j) { lama[sid(j.id)] = 1; });
+        var r = await _sj.apply(this, arguments);
+        if (toko) setTimeout(function () {
+          var baru = J.find(function (j) { return !lama[sid(j.id)] && U && j.uid === U.uid && j.k === "Delivery"; });
+          if (baru) kelolaMenu(baru.id);
+        }, 600);
+        return r;
+      };
     }
 
     /* label tampilan saja: kategori "Delivery" tampil sebagai "Food & Drink" + sub "Pesan Antar" (nilai tersimpan tetap Delivery) */
