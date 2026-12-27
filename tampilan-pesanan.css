@@ -1,0 +1,12 @@
+/* Tampilan pesanan yang lebih ringkas. Hanya gaya; hapus <link>-nya di index.html untuk kembali. */
+main .card[style*="border-left"] .btn{min-height:40px;padding:8px 14px!important;font-size:14px;font-weight:600;border-radius:12px!important}
+main .card[style*="border-left"] .btn:not(.y):not(.sj-go):not(.chip){background:var(--card)!important;color:#1d4ed8!important;border:1px solid #c9d6f5!important}
+main .card[style*="border-left"] .btn.y{min-height:44px}
+/* baris berisi satu tombol dijejer menyamping */
+main .card[style*="border-left"] .row:has(>.btn:only-child){display:inline-flex;width:auto;margin:8px 8px 0 0!important;vertical-align:top}
+main .card[style*="border-left"] .btn.s{margin-right:6px}
+/* batalkan: teks merah, tidak menonjol */
+main .card[style*="border-left"] .btn[onclick*="atal"]{background:transparent!important;border-color:transparent!important;color:#b3261e!important}
+/* sumber pembayaran tidak terpotong */
+main .card .card .hs{flex-wrap:wrap;overflow:visible}
+main .card .card .hs>*{flex:1 1 140px;white-space:normal}
