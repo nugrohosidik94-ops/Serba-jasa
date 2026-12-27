@@ -119,6 +119,10 @@ function bukaMenu(){
   var b=document.createElement("button");b.type="button";
   b.style.cssText="border:1px solid var(--line,#dce5f7);background:none;color:var(--ink,#14213d);border-radius:18px;padding:16px 4px;font:600 13px system-ui,sans-serif";
   b.innerHTML='<div style="font-size:26px;color:#2563eb;margin-bottom:6px">'+x[1]+"</div>"+x[2];
+  /* angka pesanan baru pada "Masuk", supaya angka di tombol Menu jelas asalnya */
+  var n=0;try{if(x[0]==="masuk"&&p)n=OI.filter(function(o){return o.st==="menunggu"}).length}catch(e){}
+  if(n){b.style.position="relative";b.style.borderColor="#ef4444";b.innerHTML+='<div style="color:#ef4444;font-size:11px;margin-top:3px">'+n+' pesanan baru</div>'+
+   '<span style="position:absolute;top:8px;right:12px;min-width:20px;height:20px;border-radius:10px;background:#ef4444;color:#fff;font:700 12px/20px sans-serif;padding:0 3px">'+n+"</span>"}
   b.onclick=function(){o.remove();dariMenu=true;go(x[0])};box.appendChild(b)});
  o.appendChild(box);o.onclick=function(e){if(e.target===o)o.remove()};
  document.body.appendChild(o)}
@@ -129,4 +133,22 @@ window.addEventListener("click",function(e){
  try{bukaMenu()}catch(x){toast("Menu gagal: "+x.message)}
 },true);
 render();
+})();
+
+/* ---------- Lonceng notifikasi pengguna di kanan judul ---------- */
+(function(){
+"use strict";
+if(window.SJ_ADMIN||window.__sjLonceng)return;
+window.__sjLonceng=true;
+var SVG='<svg viewBox="0 0 24 24" width="24" height="24" fill="currentColor" aria-hidden="true"><path d="M12 2.5a6 6 0 0 0-6 6v4L4 16.5v1h16v-1L18 12.5v-4a6 6 0 0 0-6-6z"/><path d="M9.5 19.5a2.6 2.6 0 0 0 5 0z"/></svg>';
+window.bel=function(){try{
+ var hd=document.querySelector("header");if(!hd)return;var b=hd.querySelector(".sj-lonceng");
+ if(!U||!UD){if(b)b.remove();return}
+ if(!b){b=document.createElement("button");b.type="button";b.className="sj-lonceng";b.setAttribute("aria-label","Notifikasi");
+  b.style.cssText="margin-left:auto;position:relative;flex:none;background:none;border:0;color:#fff;padding:6px;cursor:pointer;line-height:0";
+  b.onclick=function(){if(U&&UD){NL=notifs();markSeen();go("notif")}};hd.appendChild(b)}
+ var n=notifs().length;
+ b.innerHTML=SVG+(n?'<span style="position:absolute;top:0;right:0;min-width:16px;height:16px;border-radius:8px;background:#ef4444;color:#fff;font:700 10px/16px sans-serif;padding:0 3px">'+n+"</span>":"")
+}catch(e){console.warn("lonceng",e)}};
+try{window.bel()}catch(e){}
 })();
