@@ -95,11 +95,22 @@
       tutupBanner();
       if (!j) return;
       D.ign[id] = 1;
+      /* dibaca sebelum update: setelah diambil, permintaan hilang dari daftar */
+      var mk = !!D.req[id] && String(D.req[id].cn || "").indexOf("Makanan: ") === 0;
       try {
         await db.doc("ojekreq/" + id).update({ st: "diambil", drv: U.uid, jid: String(j.id), dn: depan(UD.nama) });
-        toast("Permintaan Anda terima. Menunggu pencari mengonfirmasi...");
+        toast(mk ? "Antaran Anda terima. Menyiapkan pesanan..." : "Permintaan Anda terima. Menunggu pencari mengonfirmasi...");
+        if (mk) jadiAntar(id, 0);
         pantau(id);
       } catch (e) { toast("Permintaan sudah diambil driver lain atau dibatalkan"); }
+    }
+    /* antar makanan: pesanan ongkir dibuat server, tidak menunggu HP pembeli */
+    function jadiAntar(id, n) {
+      U.getIdToken().then(function (tk) {
+        return fetch("https://serba-jasa-push.nugrohosidik94.workers.dev/antar/jadi", {
+          method: "POST", headers: { Authorization: "Bearer " + tk, "Content-Type": "application/json" }, body: JSON.stringify({ rid: id }) });
+      }).then(function (r) { if (!r.ok) throw new Error("jadi " + r.status); })
+        .catch(function () { if (n < 3) setTimeout(function () { jadiAntar(id, n + 1); }, 4000); });
     }
     /* setelah pencari membuat pesanan (id sama), terima otomatis lewat fungsi bawaan */
     function pantau(id) {

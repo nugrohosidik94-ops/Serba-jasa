@@ -533,7 +533,8 @@
 
 
     /* ---------- Delivery + ojek: cari driver setelah toko menerima ---------- */
-    var ANT = {}, ANT_TTL = 170000;
+    /* Pencarian dan pembuatan pesanan ongkir dikerjakan server (Worker), dipicu HP toko atau pembeli. */
+    var ANT = {}, SIBUK = {}, PUSH = "https://serba-jasa-push.nugrohosidik94.workers.dev";
     function infoAntar(o) {
       var c = String((o && o.catatan) || "");
       var m = c.indexOf("Pesanan: ") === 0 && /Ongkir Rp([\d.]+) \(ojek, ([\d,]+) km\)/.exec(c);
@@ -543,7 +544,7 @@
     }
     function driverSudahAda(o) {
       return (typeof OM !== "undefined" && OM ? OM : []).some(function (x) {
-        return x.catatan && String(x.catatan).indexOf("Antar makanan #" + o.id) === 0 && x.st !== "ditolak" && x.st !== "dibatalkan";
+        return x.catatan && String(x.catatan).indexOf("Antar makanan #" + o.id) === 0 && ["ditolak", "dibatalkan", "kedaluwarsa"].indexOf(x.st) < 0;
       });
     }
     function tutupSheet() { var e = q("#sjo"); if (e) e.remove(); }
@@ -559,89 +560,62 @@
       e.innerHTML = html;
       return e;
     }
-    function lupaSimpan(id) { try { localStorage.removeItem("sjAntar" + id); } catch (_) {} }
-    async function buatPesananAntar(r, o, j) {
-      var jd = cariJ(r.jid);
-      if (!jd) { var d0 = await db.doc("jasa/" + r.jid).get(); jd = d0.exists ? d0.data() : null; }
-      if (!jd) throw new Error("Jasa ojek tidak ditemukan");
-      var id = r.id, n = new Date();
-      var tujuan = String(o.alamat || "").replace(/^Antar ke: /, "").split(" | Catatan:")[0];
-      var ringkas = String(o.catatan || "").slice(9).split(" | Ongkir")[0];
-      await db.doc("pesanan/" + id).set({
-        id: id, jid: sid(jd.id), jn: jd.n, h: r.h, pen: r.drv, pn: jd.p, cus: U.uid, cn: UD.nama, hp: UD.hp || "",
-        alamat: (("Ambil: " + j.n + (j.l ? ", " + j.l : "")).slice(0, Math.max(60, 190 - tujuan.length)) + " → Antar: " + tujuan).slice(0, 200),
-        jadwal: hariIni() + " " + pad(n.getHours()) + ":" + pad(n.getMinutes()),
-        catatan: ("Antar makanan #" + o.id + " | " + j.n + " | " + ringkas).slice(0, 200),
-        st: "menunggu", at: id, la: r.la, lo: r.lo, ob: "c", nh: [{ b: "c", h: r.h, t: id }]
-      });
+    function sheet(o, st, sebagaiToko) {
+      var siapa = sebagaiToko ? "Pesanan " + esc(o.cn || "pembeli") : "Pesanan dari " + esc(o.jn || "toko");
+      var nama = st.status === "cari" ? "🏍️ Mencari ojek pengantar..." : st.status === "nolokasi" ? "Lokasi toko belum ditandai" : "Belum ada ojek yang menerima";
+      var isi = st.status === "cari" ? siapa + ". Ojek terdekat sudah dipanggil, biasanya paling lama 3 menit." :
+        st.status === "nolokasi" ? "Tandai lokasi toko di Jasa saya, lalu cari lagi." : siapa + " tetap berjalan. Coba cari ojek lagi.";
+      tampilSheet("<b>" + nama + '</b><div class="mute" style="margin:6px 0">' + isi + '</div><div class="row" style="gap:8px">' +
+        (st.status === "cari" ? '<button class="btn o" id="sjo_b" style="flex:1">Batalkan pencarian</button>' : '<button class="btn y" id="sjo_r" style="flex:1">Cari lagi</button>') +
+        '<button class="btn o" id="sjo_t" style="flex:1">Tutup</button></div>');
+      st.tampil = true;
+      var r = q("#sjo_r");
+      if (r) r.onclick = function () { tutupSheet(); panggil(o, sebagaiToko, true); };
+      q("#sjo_t").onclick = function () { st.sembunyi = true; tutupSheet(); };
+      var b = q("#sjo_b");
+      if (b) b.onclick = function () { tutupSheet(); batalkan(o, sebagaiToko); };
     }
-    async function mulaiAntar(o) {
-      var inf = infoAntar(o), j = cariJ(o.jid);
-      if (!inf || !j || j.la == null || j.lo == null) return;
-      var st = ANT[o.id] = { rid: null, un: null, timer: null, selesai: false };
-      var rid = null;
-      try { var sv = JSON.parse(localStorage.getItem("sjAntar" + o.id) || "null"); if (sv && Date.now() - sv.at < ANT_TTL) rid = String(sv.rid); } catch (_) {}
-      if (!rid) {
-        var b3 = function (x) { return Math.round(x * 1000) / 1000; }, t0 = Date.now();
-        rid = String(t0);
-        var first = String((UD && UD.nama) || "").trim().split(/\s+/)[0].slice(0, 14) || "Pencari";
-        try {
-          await db.doc("ojekreq/" + rid).set({
-            id: t0, cus: U.uid, cn: ("Makanan: " + first).slice(0, 30), la: b3(j.la), lo: b3(j.lo), tla: b3(o.la), tlo: b3(o.lo),
-            km: +inf.km.toFixed(1), h: inf.h, st: "cari", at: t0
-          });
-        } catch (e) {
-          st.selesai = true;
-          tutupSheet();
-          toast(e && e.code === "permission-denied" ? "Ojek pengantar belum bisa dicari. Pastikan KTP akun Anda sudah disetujui." : err(e));
-          return;
-        }
-        try { localStorage.setItem("sjAntar" + o.id, JSON.stringify({ rid: rid, at: t0 })); } catch (_) {}
-        /* kirim notifikasi ke ojek terdekat agar masuk walau HP mereka terkunci */
-        U.getIdToken().then(function (tk) {
-          return fetch("https://serba-jasa-push.nugrohosidik94.workers.dev/ojek", {
-            method: "POST", headers: { Authorization: "Bearer " + tk, "Content-Type": "application/json" }, body: JSON.stringify({ rid: rid })
-          });
-        }).catch(function (e) { console.warn("panggil ojek", e); });
-      }
-      st.rid = rid;
-      var cari = function () {
-        var e = tampilSheet('<b>🏍️ Mencari ojek pengantar...</b><div class="mute" style="margin:6px 0">Pesanan dari ' + esc(j.n) + " · ongkos " + rp(inf.h) + " · ± " + fk(inf.km) +
-          '. Jangan tutup aplikasi sampai ada ojek yang menerima.</div><button class="btn o" id="sjo_b" style="width:100%">Batalkan pencarian</button>');
-        q("#sjo_b").onclick = function () { selesaiCari(true); };
-      };
-      var gagal = function () {
-        var e = tampilSheet('<b>Belum ada ojek yang menerima</b><div class="mute" style="margin:6px 0">Pesanan dari ' + esc(j.n) + ' tetap berjalan. Coba cari ojek lagi.</div><div class="row" style="gap:8px"><button class="btn y" id="sjo_r" style="flex:1">Cari lagi</button><button class="btn o" id="sjo_t" style="flex:1">Tutup</button></div>');
-        q("#sjo_r").onclick = function () { delete ANT[o.id]; lupaSimpan(o.id); tutupSheet(); cekAntar(); };
-        q("#sjo_t").onclick = tutupSheet;
-      };
-      var selesaiCari = function (batal) {
-        st.selesai = true;
-        if (st.timer) clearTimeout(st.timer);
-        if (st.un) { st.un(); st.un = null; }
-        if (batal) db.doc("ojekreq/" + rid).update({ st: "batal" }).catch(function () {});
-        lupaSimpan(o.id);
-        if (batal) { gagal(); } else tutupSheet();
-      };
-      cari();
-      st.timer = setTimeout(function () { if (!st.selesai) selesaiCari(true); }, ANT_TTL);
-      st.un = db.doc("ojekreq/" + rid).onSnapshot(async function (s) {
-        var r = s.data();
-        if (!r || st.selesai) return;
-        if (r.st === "batal") { selesaiCari(false); gagal(); return; }
-        if (r.st !== "diambil") return;
-        selesaiCari(false);
-        try {
-          await buatPesananAntar(r, o, j);
-          toast("Ojek pengantar ditemukan: " + (r.dn || "driver") + ". Bayar ongkir di tab Pesanan.");
-        } catch (e) { toast(err(e)); }
-      }, function () {});
+    function kirim(jalur, isi) {
+      return U.getIdToken().then(function (tk) {
+        return fetch(PUSH + jalur, { method: "POST", headers: { Authorization: "Bearer " + tk, "Content-Type": "application/json" }, body: JSON.stringify(isi) });
+      }).then(function (r) { if (!r.ok) throw new Error("antar " + r.status); return r.json(); });
+    }
+    function batalkan(o, sebagaiToko) {
+      var id = String(o.id);
+      kirim("/antar/batal", { oid: id }).then(function (x) {
+        var st = ANT[id] = { status: x.status, at: Date.now(), tampil: true };
+        if (x.status === "habis") sheet(o, st, sebagaiToko);
+      }).catch(function () { toast("Gagal membatalkan. Coba lagi."); });
+    }
+    function panggil(o, sebagaiToko, ulang) {
+      var id = String(o.id);
+      if (SIBUK[id]) return;
+      SIBUK[id] = 1;
+      var lama = ANT[id] || {};
+      kirim("/antar/cari", { oid: id, ulang: !!ulang }).then(function (x) {
+        var st = ANT[id] = { status: x.status, at: Date.now(), tampil: lama.tampil, sembunyi: ulang ? false : lama.sembunyi };
+        if (x.status === "dibuat") {
+          if (lama.status === "cari") { toast("Ojek pengantar ditemukan" + (x.dn ? ": " + x.dn : "") + (sebagaiToko ? "" : ". Bayar di tab Pesanan.")); tutupSheet(); }
+        } else if (x.status === "selesai") { if (lama.tampil) tutupSheet(); }
+        else if (!st.sembunyi) sheet(o, st, sebagaiToko);
+      }).catch(function (e) {
+        console.warn("antar", e);
+        ANT[id] = { status: "gagal", at: Date.now(), tampil: lama.tampil, sembunyi: lama.sembunyi };
+      }).then(function () { delete SIBUK[id]; });
     }
     function cekAntar() {
-      if (typeof U === "undefined" || !U || !UD || typeof OM === "undefined" || !OM) return;
-      OM.forEach(function (o) {
-        if (o.st !== "diterima" || ANT[o.id] || !infoAntar(o) || driverSudahAda(o)) return;
-        mulaiAntar(o);
+      if (typeof U === "undefined" || !U || !UD) return;
+      var daftar = [];
+      if (typeof OI !== "undefined" && OI) OI.forEach(function (o) { daftar.push([o, true]); });
+      if (typeof OM !== "undefined" && OM) OM.forEach(function (o) { if (!driverSudahAda(o)) daftar.push([o, false]); });
+      daftar.forEach(function (p) {
+        var o = p[0];
+        if (o.st !== "diterima" || !infoAntar(o) || Date.now() - (o.ta || o.at || 0) > 7200000) return;
+        var st = ANT[String(o.id)];
+        /* "dibuat"/"selesai"/"habis" cukup diperiksa sesekali; selama mencari diperiksa tiap 10 detik */
+        var jeda = !st ? 0 : st.status === "cari" ? 10000 : st.status === "gagal" ? 30000 : 180000;
+        if (st && Date.now() - st.at < jeda) return;
+        panggil(o, p[1], false);
       });
     }
     setInterval(function () { try { cekAntar(); } catch (e) { console.warn("antar", e); } }, 4000);
