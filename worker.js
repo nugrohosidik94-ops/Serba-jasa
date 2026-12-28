@@ -230,6 +230,16 @@ async function hitung(env, o) {
   return {gross, pot, kom: gross - pot, net: o.h - gross, bayar: o.h - pot, prev};
 }
 
+// ---------- Batas waktu bayar 10 menit (harus sama dengan push-worker.js) ----------
+const BAYAR_MULAI = Date.parse("2026-12-28T13:00:00+07:00"), BAYAR_MENIT = 10;
+function batasBayar(o) {
+  if (!(o.ta > BAYAR_MULAI)) return {unit: "hours", duration: 24}; // pesanan lama
+  const mulai = o.pay === "ditolak" ? (o.tl || Date.now()) : o.ta;
+  if (Date.now() >= mulai + BAYAR_MENIT * 60000) throw new HttpErr(409, "Waktu bayar 10 menit sudah habis. Silakan pesan ulang.");
+  const start = new Date(mulai + 7 * 3600000).toISOString().slice(0, 19).replace("T", " ") + " +0700";
+  return {start_time: start, unit: "minutes", duration: BAYAR_MENIT};
+}
+
 // ---------- POST /buat-transaksi ----------
 async function buat(env, req) {
   if (!env.MIDTRANS_SERVER_KEY) throw new HttpErr(412, "Server Key Midtrans belum diatur.");
@@ -252,6 +262,7 @@ async function buat(env, req) {
     throw new HttpErr(409, "Pesanan Delivery dibayar sekali bersama ongkir. Gunakan tombol bayar di pesanan makanan.");
   if (ongkirCatatan(o)) throw new HttpErr(409, "Pesanan dengan ojek dibayar sekali beserta ongkir. Tutup lalu buka lagi aplikasi, kemudian bayar.");
 
+  const batas = batasBayar(o);
   const r = await hitung(env, o);
   if (!Number.isInteger(r.bayar) || r.bayar < 1) throw new HttpErr(409, "Nominal pesanan tidak valid.");
   const out = (token, url) => ({token, url, clientKey: env.MIDTRANS_CLIENT_KEY, snapJs: SNAP(env) + "/snap/snap.js"});
@@ -270,7 +281,7 @@ async function buat(env, req) {
       transaction_details: {order_id: orderId, gross_amount: r.bayar},
       item_details: [{id: oid, price: r.bayar, quantity: 1, name: String(o.jn || "Jasa").slice(0, 50)}],
       customer_details: {first_name: String(o.cn || "Pelanggan").slice(0, 40), phone: o.hp || undefined},
-      expiry: {unit: "hours", duration: 24},
+      expiry: batas,
       ...(pm.length ? {enabled_payments: pm} : {}),
       callbacks: {finish: env.SITE_URL || undefined},
     }),
@@ -385,6 +396,7 @@ async function antarBuat(env, req) {
   }
   const u = ((await getDoc(env, "users/" + uid)) || {}).data || {};
   if (u.blok) throw new HttpErr(403, "Akun diblokir.");
+  const batas = batasBayar(f);
   const hf = await hitung(env, f), hr = await hitung(env, r);
   const total = hf.bayar + hr.bayar;
   if (!Number.isInteger(hf.bayar) || hf.bayar < 1 || !Number.isInteger(hr.bayar) || hr.bayar < 1) throw new HttpErr(409, "Nominal pesanan tidak valid.");
@@ -406,7 +418,7 @@ async function antarBuat(env, req) {
         {id: rid, price: hr.bayar, quantity: 1, name: "Ongkir ojek"},
       ],
       customer_details: {first_name: String(f.cn || "Pelanggan").slice(0, 40), phone: f.hp || undefined},
-      expiry: {unit: "hours", duration: 24},
+      expiry: batas,
       ...(pm.length ? {enabled_payments: pm} : {}),
       callbacks: {finish: env.SITE_URL || undefined},
     }),
@@ -457,6 +469,7 @@ async function antarBayarDulu(env, uid, fid, f) {
   if (!ong) throw new HttpErr(409, "Pesanan ini tidak memakai ojek.");
   const u = ((await getDoc(env, "users/" + uid)) || {}).data || {};
   if (u.blok) throw new HttpErr(403, "Akun diblokir.");
+  const batas = batasBayar(f);
   const hf = await hitung(env, f), total = hf.bayar + ong;
   if (!Number.isInteger(hf.bayar) || hf.bayar < 1) throw new HttpErr(409, "Nominal pesanan tidak valid.");
   const out = (token, url) => ({token, url, clientKey: env.MIDTRANS_CLIENT_KEY, snapJs: SNAP(env) + "/snap/snap.js", total});
@@ -477,7 +490,7 @@ async function antarBayarDulu(env, uid, fid, f) {
         {id: "ongkir", price: ong, quantity: 1, name: "Ongkir ojek"},
       ],
       customer_details: {first_name: String(f.cn || "Pelanggan").slice(0, 40), phone: f.hp || undefined},
-      expiry: {unit: "hours", duration: 24},
+      expiry: batas,
       ...(pm.length ? {enabled_payments: pm} : {}),
       callbacks: {finish: env.SITE_URL || undefined},
     }),
