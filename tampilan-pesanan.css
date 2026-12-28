@@ -62,3 +62,6 @@ main .card .card .in:not(:has(img[alt="QRIS"])) ol{display:none}
 .sj-bayar .stp{display:none}
 .sj-tahap h2{margin:0;font-size:20px}
 .sj-tahap .sj-kontak .btn{padding:6px!important}
+/* saat memilih cara bayar, tampilkan pilihannya saja */
+.sj-bayar.sj-buka .card:not(:has([onclick*="PS="])),
+.sj-bayar.sj-buka .sj-kontak,.sj-bayar.sj-buka .sj-bawah,.sj-bayar.sj-buka .sj-bantu{display:none}

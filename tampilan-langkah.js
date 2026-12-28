@@ -63,7 +63,9 @@
       if(kembali)kembali.insertAdjacentHTML("afterend",bar(o));
       if(r.querySelector('[onclick^="bayarOnline"],.hs'))
         r.insertAdjacentHTML("beforeend",'<button class="sj-link sj-ganti" onclick="SJCARA=!SJCARA;render()">'+(SJCARA?"Tutup pilihan cara bayar":"Ganti cara bayar")+'</button>');
-      if(SJCARA)r.classList.add("sj-buka");
+      if(SJCARA){r.classList.add("sj-buka");
+        /* memilih salah satu cara langsung menutup daftar pilihan */
+        r.querySelectorAll('[onclick^="PS="]').forEach(function(x){x.setAttribute("onclick","SJCARA=false;"+x.getAttribute("onclick"));});}
       /* tombol utama: unggah atau kirim bukti, dipindah apa adanya */
       var bawah=document.createElement("div");bawah.className="sj-bawah";
       var kirim=r.querySelector('[onclick^="kirimBukti"]'),unggah=r.querySelector("label.btn");
