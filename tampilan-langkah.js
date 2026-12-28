@@ -163,17 +163,31 @@
     var lb=o.st==="menunggu"?"Perlu dijawab":o.st==="selesai"?"Menunggu konfirmasi":o.pay==="lunas"?"Sudah dibayar, kerjakan":"Menunggu pembayaran";
     return buka+'<span class="tg">'+lb+'</span></div><div style="font-weight:700;margin:4px 0 8px">'+esc(o.jn||"Pesanan")+(o.cn?" · "+esc(o.cn):"")+'</div>'+bar(o)+'</div>';
   }
-  function sisip(h,tanda){
-    try{
-      var k=kartuMasuk(),i=h.indexOf(tanda);
-      if(!k)return h;
-      return i<0?k+h:h.slice(0,i)+k+h.slice(i);
-    }catch(e){console.error(e);return h;}
-  }
-  if(typeof homeView==="function"){var hv=homeView;homeView=function(){return sisip(hv.apply(this,arguments),'<div class="jam">');};}
+  function berjalan(o){return o.st==="menunggu"||o.st==="diterima"||(o.st==="selesai"&&!o.cair&&!(o.kc>0)&&!(typeof konfOk==="function"&&konfOk(o)));}
+  if(typeof homeView==="function"){var hv=homeView;homeView=function(){
+    var h=hv.apply(this,arguments);
+    try{var k=kartuMasuk().replace("go('masuk')","go('pesanan')"),i=h.indexOf('<div class="jam">');
+      return !k?h:i<0?k+h:h.slice(0,i)+k+h.slice(i);}catch(e){console.error(e);return h;}
+  };}
+  /* tab Pesanan penyedia: pesanan pelanggan yang berjalan; pesanan buatan sendiri tetap ada di bawahnya */
   if(typeof view==="function"){var vp=view;view=function(){
     var h=vp.apply(this,arguments);
-    return typeof h==="string"&&S.role==="p"&&S.tab==="pesanan"&&h.indexOf("<h2>Pesanan saya</h2>")>-1?sisip(h,"<h2>Pesanan saya</h2>"):h;
+    try{
+      if(typeof h!=="string"||S.role!=="p"||S.tab!=="pesanan"||h.indexOf("<h2>Pesanan saya</h2>")<0)return h;
+      var urut={menunggu:0,diterima:1,selesai:2},a=OI.filter(berjalan).sort(function(x,y){return urut[x.st]-urut[y.st];});
+      var atas=(typeof bannerV==="function"?bannerV():"")+"<h2>Pesanan berjalan</h2>"+
+        (a.map(function(o){return oRapi(o);}).join("")||'<p class="mute">Belum ada pesanan pelanggan yang berjalan.</p>');
+      return OM.length?atas+'<details class="sj-bantu"'+(OM.some(berjalan)?" open":"")+'><summary>Pesanan yang saya buat ('+OM.length+')</summary>'+h+'</details>':atas;
+    }catch(e){console.error(e);return h;}
+  };}
+  /* di bawah saldo: riwayat saja */
+  if(typeof masukBaru==="function"){masukBaru=function(){
+    var g={selesai:OI.filter(function(o){return o.st==="selesai"&&!berjalan(o);}),lain:OI.filter(function(o){return o.st==="ditolak"||o.st==="dibatalkan";})};
+    var f=S.mf==="lain"?"lain":"selesai",n=OI.filter(berjalan).length;
+    return saldoUI()+"<h2>Riwayat pesanan</h2>"+
+      (n?'<button class="btn s y" onclick="go(\'pesanan\')">Lihat pesanan berjalan ('+n+')</button>':"")+
+      '<div class="hs" style="margin:10px 0">'+[["selesai","Selesai"],["lain","Dibatalkan / ditolak"]].map(function(x){return '<button class="chip '+(f===x[0]?"on":"")+'" onclick="S.mf=\''+x[0]+'\';render()">'+x[1]+" ("+g[x[0]].length+")</button>";}).join("")+"</div>"+
+      (g[f].map(function(o){return oRapi(o);}).join("")||'<p class="mute">Belum ada riwayat di bagian ini.</p>');
   };}
   if(typeof render==="function")render();
 })();
