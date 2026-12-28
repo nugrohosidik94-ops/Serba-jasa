@@ -65,3 +65,11 @@ main .card .card .in:not(:has(img[alt="QRIS"])) ol{display:none}
 /* saat memilih cara bayar, tampilkan pilihannya saja */
 .sj-bayar.sj-buka .card:not(:has([onclick*="PS="])),
 .sj-bayar.sj-buka .sj-kontak,.sj-bayar.sj-buka .sj-bawah,.sj-bayar.sj-buka .sj-bantu{display:none}
+/* sudah bayar + tombol sedang diproses */
+.sj-sudah{text-align:center}
+.sj-sudah .back{display:block}
+.sj-sudah h2{margin:8px 0 4px;font-size:20px}
+.sj-centang{width:76px;height:76px;margin:18px auto 0;border-radius:50%;background:#1e7a52;color:#fff;font-size:44px;line-height:76px}
+.btn.sj-sibuk{opacity:.7;pointer-events:none}
+.btn.sj-sibuk::after{content:"";display:inline-block;width:14px;height:14px;margin-left:8px;vertical-align:-2px;border:2px solid currentColor;border-right-color:transparent;border-radius:50%;animation:sjputar .7s linear infinite}
+@keyframes sjputar{to{transform:rotate(360deg)}}

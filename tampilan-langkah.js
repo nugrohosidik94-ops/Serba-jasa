@@ -47,7 +47,14 @@
     var asli=bp(o);
     try{
       var p=o.pay||"belum";
-      if(p!=="belum"&&p!=="ditolak")return bar(o)+asli;
+      if(p!=="belum"&&p!=="ditolak"){
+        /* sudah bayar: tidak ada tombol bayar lagi, cukup tanda centang */
+        if(p!=="diperiksa"&&p!=="lunas")return bar(o)+asli;
+        return '<div class="sj-bayar sj-sudah"><button class="back" onclick="tutupBayar()">‹ Kembali</button>'+bar(o)+
+          '<div class="sj-centang">✓</div><h2>'+(p==="lunas"?"Pembayaran lunas":"Bukti pembayaran terkirim")+'</h2><p class="mute">'+
+          (p==="lunas"?"Dana ditahan admin sampai pekerjaan selesai.":"Admin sedang memeriksa. Jangan transfer lagi.")+
+          '</p><div class="card"><div class="in"><div class="row"><b>'+esc(o.jn)+'</b><b class="price">'+rp(Math.max(0,o.h-(Number(o.pot)||0)))+'</b></div></div></div></div>';
+      }
       var r=document.createElement("div");r.className="sj-bayar";r.innerHTML=asli;
       var h2=r.querySelector("h2");if(h2)h2.remove();
       var kembali=r.querySelector(".back");
@@ -189,5 +196,17 @@
       '<div class="hs" style="margin:10px 0">'+[["selesai","Selesai"],["lain","Dibatalkan / ditolak"]].map(function(x){return '<button class="chip '+(f===x[0]?"on":"")+'" onclick="S.mf=\''+x[0]+'\';render()">'+x[1]+" ("+g[x[0]].length+")</button>";}).join("")+"</div>"+
       (g[f].map(function(o){return oRapi(o);}).join("")||'<p class="mute">Belum ada riwayat di bagian ini.</p>');
   };}
+  /* tombol bayar: sekali tekan terkunci dengan putaran sampai proses selesai */
+  ["kirimBukti","bayarSaldo","bayarOnline"].forEach(function(nama){
+    var asal=window[nama];if(typeof asal!=="function")return;
+    var sibuk=false;
+    window[nama]=async function(){
+      if(sibuk)return;sibuk=true;
+      var e=window.event,t=e&&e.target&&e.target.closest?e.target.closest("button"):null;
+      if(t){t.disabled=true;t.classList.add("sj-sibuk");}
+      try{return await asal.apply(this,arguments);}
+      finally{sibuk=false;if(t){t.disabled=false;t.classList.remove("sj-sibuk");}}
+    };
+  });
   if(typeof render==="function")render();
 })();
