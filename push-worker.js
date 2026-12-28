@@ -444,10 +444,10 @@ if (!kunci || teks(kunci.fields.rid) !== rid) return { status: "selesai" };
 return buatOngkir(at, rid, rq);
 }
 export default {
-async scheduled(event, env, ctx) { ctx.waitUntil(cekKedaluwarsa(env)); },
+async scheduled(event, env, ctx) { ctx.waitUntil(Promise.all([cekKedaluwarsa(env), cekBayar(env), cekLapor(env)])); },
 async fetch(req, env, ctx) {
 if (req.method === "OPTIONS") return new Response(null, { headers: cors });
-if (req.method !== "POST") return new Response("Serba Jasa push aktif v11", { headers: cors });
+if (req.method !== "POST") return new Response("Serba Jasa push aktif v13", { headers: cors });
 try {
 const len = Number(req.headers.get("Content-Length") || 0);
 if (len > MAX_BODY) return json({ error: "terlalu besar" }, 413);
@@ -652,4 +652,123 @@ fields: { n: { integerValue: String(n) }, sampai: { integerValue: String(n >= 3 
 });
 }
 
-// SELESAI v11
+// ---------- Batas waktu bayar 10 menit (dijalankan Cron Trigger) ----------
+const BAYAR_MULAI = Date.parse("2026-12-28T13:00:00+07:00"); // pesanan yang diterima sebelum ini tidak terkena aturan
+const BAYAR_LAMA = 10 * MENIT, BAYAR_JEDA = MENIT; // jeda 1 menit untuk notifikasi Midtrans yang terlambat
+async function cekBayar(env) {
+const at = await getAccessToken(JSON.parse(env.FIREBASE_SERVICE_ACCOUNT));
+const now = Date.now();
+const r = await fetch(FS + ":runQuery", {
+method: "POST", headers: hdr(at),
+body: JSON.stringify({ structuredQuery: { from: [{ collectionId: "pesanan" }], where: { fieldFilter: {
+field: { fieldPath: "ta" }, op: "GREATER_THAN",
+value: { integerValue: String(Math.max(BAYAR_MULAI, now - 48 * JAM)) } } }, limit: 300 } })
+});
+if (!r.ok) throw new Error("runQuery " + r.status);
+let n = 0;
+for (const x of await r.json()) {
+const doc = x.document;
+if (!doc || n >= 3) continue; // sisanya di putaran berikutnya
+const f = doc.fields, pay = teks(f.pay) || "belum";
+if (teks(f.st) !== "diterima" || (pay !== "belum" && pay !== "ditolak")) continue;
+// bukti ditolak admin: pencari mendapat 10 menit baru
+if (pay === "ditolak" && !(angka(f.tl) > angka(f.tb))) { await ubahPesanan(at, doc, { tl: { integerValue: String(now) } }); continue; }
+const mulai = pay === "ditolak" ? angka(f.tl) : angka(f.ta);
+if (now < mulai + BAYAR_LAMA + BAYAR_JEDA) continue;
+const ok = await ubahPesanan(at, doc, { st: { stringValue: "dibatalkan" }, bb: { integerValue: String(now) } });
+if (!ok) continue;
+n++;
+const cus = teks(f.cus), jn = teks(f.jn) || "Pesanan";
+await catatSanksi(at, cus, now);
+await kabari(at, cus, "Pesanan dibatalkan", jn + ": tidak dibayar dalam 10 menit.", "batalbayar");
+await kabari(at, teks(f.pen), "Pesanan dibatalkan", jn + ": pencari tidak membayar. Jangan dikerjakan.", "batalbayar");
+}
+}
+// 3 kali tidak bayar dalam 30 hari = tidak bisa memesan 24 jam
+async function catatSanksi(at, cus, now) {
+const r = await fetch(FS + ":runQuery", {
+method: "POST", headers: hdr(at),
+body: JSON.stringify({ structuredQuery: {
+from: [{ collectionId: "pesanan" }],
+where: { compositeFilter: { op: "AND", filters: [eq("cus", cus), eq("st", "dibatalkan")] } },
+limit: 300
+} })
+});
+if (!r.ok) return;
+const n = (await r.json()).filter(x => x.document && angka(x.document.fields.bb) > now - 30 * 24 * JAM).length;
+await tulis(at, [{ update: {
+name: `projects/${PROJECT}/databases/(default)/documents/sanksi/${cus}`,
+fields: { n: { integerValue: String(n) }, sampai: { integerValue: String(n >= 3 ? now + 24 * JAM : 0) } }
+} }]);
+}
+
+// SELESAI v12
+
+// ---------- Laporan pembayaran ke admin, penyedia, dan pencari (Cron Trigger) ----------
+async function cariDoc(at, koleksi, field, op, value, limit) {
+const r = await fetch(FS + ":runQuery", {
+method: "POST", headers: hdr(at),
+body: JSON.stringify({ structuredQuery: { from: [{ collectionId: koleksi }],
+where: { fieldFilter: { field: { fieldPath: field }, op, value } }, limit } })
+});
+if (!r.ok) throw new Error("runQuery " + r.status);
+return (await r.json()).map(x => x.document).filter(Boolean);
+}
+
+// token admin disimpan admin.html di fcm/{uid}; hanya akun berperan admin yang dipakai
+async function tokenAdmin(at) {
+const r = await fetch(FS + "/fcm?pageSize=10", { headers: { Authorization: "Bearer " + at } });
+if (!r.ok) return [];
+const out = [];
+for (const d of (await r.json()).documents || []) {
+const u = await ambilDoc(at, "users/" + d.name.split("/").pop());
+const t = teks(d.fields?.t);
+if (t && teks(u?.fields?.role) === "admin") out.push(t);
+}
+return out;
+}
+
+async function cekLapor(env) {
+const at = await getAccessToken(JSON.parse(env.FIREBASE_SERVICE_ACCOUNT));
+const sejak = { integerValue: String(Date.now() - 30 * MENIT) };
+let admin = null;
+const keAdmin = async (judul, isi, tag) => {
+if (!admin) admin = await tokenAdmin(at);
+if (admin.length) await kirimPush(at, "admin", admin, judul, bersih(isi), tag);
+};
+const rupiah = f => "Rp" + (angka(f.h) - angka(f.pot)).toLocaleString("id-ID");
+let n = 0;
+
+// 1) pencari melapor sudah transfer (menunggu dicek admin)
+for (const d of await cariDoc(at, "pesanan", "tb", "GREATER_THAN", sejak, 30)) {
+const f = d.fields, id = d.name.split("/").pop();
+if (n >= 4 || teks(f.pay) !== "diperiksa" || angka(f.nlb) === angka(f.tb)) continue;
+if (!await ubahPesanan(at, d, { nlb: { integerValue: String(angka(f.tb)) } })) continue;
+n++;
+const jn = teks(f.jn) || "Pesanan";
+await keAdmin("Laporan pembayaran", jn + " " + rupiah(f) + ": cek mutasi rekening.", "lapor" + id);
+await kabari(at, teks(f.pen), "Pencari melapor sudah transfer", jn + ": tunggu admin, jangan dikerjakan dulu.", "lapor" + id);
+}
+
+// 2) pembayaran sudah lunas (otomatis Midtrans, saldo, atau disetujui admin)
+for (const d of await cariDoc(at, "pesanan", "tp", "GREATER_THAN", sejak, 30)) {
+const f = d.fields, id = d.name.split("/").pop(), via = teks(f.via);
+if (n >= 4 || teks(f.pay) !== "lunas" || angka(f.nlp) === angka(f.tp)) continue;
+if (!await ubahPesanan(at, d, { nlp: { integerValue: String(angka(f.tp)) } })) continue;
+n++;
+const jn = teks(f.jn) || "Pesanan";
+if (via === "gateway" || !angka(f.tb)) await keAdmin("Pembayaran masuk", jn + " " + rupiah(f) + " lunas otomatis.", "lunas" + id);
+{
+await kabari(at, teks(f.pen), "Pembayaran lunas", jn + ": silakan dikerjakan.", "lunas" + id);
+await kabari(at, teks(f.cus), "Pembayaran diterima", jn + " sudah lunas.", "lunas" + id);
+}
+}
+
+// 3) uang masuk tetapi pesanan tidak bisa dilunasi otomatis
+for (const d of await cariDoc(at, "gwtrx", "st", "EQUAL", { stringValue: "perlu-cek" }, 20)) {
+if (n >= 5 || d.fields.nk?.booleanValue) continue;
+if (!await ubahPesanan(at, d, { nk: { booleanValue: true } })) continue;
+n++;
+await keAdmin("Pembayaran perlu dicek", "Rp" + angka(d.fields.amt).toLocaleString("id-ID") + ": " + (teks(d.fields.cat) || "cek di admin"), "cek" + d.name.split("/").pop());
+}
+}

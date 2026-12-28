@@ -51,7 +51,7 @@
         /* sudah bayar: tidak ada tombol bayar lagi, cukup tanda centang */
         if(p!=="diperiksa"&&p!=="lunas")return bar(o)+asli;
         return '<div class="sj-bayar sj-sudah"><button class="back" onclick="tutupBayar()">‹ Kembali</button>'+bar(o)+
-          '<div class="sj-centang">✓</div><h2>'+(p==="lunas"?"Pembayaran lunas":"Bukti pembayaran terkirim")+'</h2><p class="mute">'+
+          '<div class="sj-centang">✓</div><h2>'+(p==="lunas"?"Pembayaran lunas":"Laporan pembayaran terkirim")+'</h2><p class="mute">'+
           (p==="lunas"?"Dana ditahan admin sampai pekerjaan selesai.":"Admin sedang memeriksa. Jangan transfer lagi.")+
           '</p><div class="card"><div class="in"><div class="row"><b>'+esc(o.jn)+'</b><b class="price">'+rp(Math.max(0,o.h-(Number(o.pot)||0)))+'</b></div></div></div></div>';
       }
@@ -76,6 +76,7 @@
       /* tombol utama: unggah atau kirim bukti, dipindah apa adanya */
       var bawah=document.createElement("div");bawah.className="sj-bawah";
       var kirim=r.querySelector('[onclick^="kirimBukti"]'),unggah=r.querySelector("label.btn");
+      var lapor=r.querySelector('[onclick^="lapTransfer"]');if(lapor)bawah.appendChild(lapor);
       if(kirim){bawah.appendChild(kirim);var g=r.querySelector('[onclick^="BPP=null"]');if(g)bawah.appendChild(g);}
       else if(unggah)bawah.appendChild(unggah);
       /* kontak dan bantuan: salinan tombol yang sama dari kartu pesanan */
@@ -197,7 +198,7 @@
       (g[f].map(function(o){return oRapi(o);}).join("")||'<p class="mute">Belum ada riwayat di bagian ini.</p>');
   };}
   /* tombol bayar: sekali tekan terkunci dengan putaran sampai proses selesai */
-  ["kirimBukti","bayarSaldo","bayarOnline"].forEach(function(nama){
+  ["kirimBukti","bayarSaldo","bayarOnline","lapTransfer"].forEach(function(nama){
     var asal=window[nama];if(typeof asal!=="function")return;
     var sibuk=false;
     window[nama]=async function(){

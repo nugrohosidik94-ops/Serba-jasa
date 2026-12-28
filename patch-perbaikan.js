@@ -9,8 +9,8 @@ var OV=".sjov,#pjk,.sjk-ov,#sjmenu,.sjsheet,.pg-sh,.ad-sheet,#hpsov,#tlkov";
 var ST=[],lock=false,abaikan=false,dariMenu=false;
 
 /* ---------- Riwayat halaman ---------- */
-function snap(){var o={};K.forEach(function(k){o[k]=S[k]});return o}
-function sig(o){return JSON.stringify(K.map(function(k){var v=o[k];if(!v)return 0;return typeof v==="object"?(v.id||v.uid||v.n||v.jid||1):v}))}
+function snap(){var o={};K.forEach(function(k){o[k]=S[k]});o.sj=window.SJID||null;return o}
+function sig(o){return JSON.stringify(K.concat("sj").map(function(k){var v=o[k];if(!v)return 0;return typeof v==="object"?(v.id||v.uid||v.n||v.jid||1):v}))}
 function scroller(){return document.querySelector("main")}
 function catat(){
  if(lock)return;
@@ -43,6 +43,7 @@ function pulihkan(t){
   try{PIN=null}catch(e){}
   K.forEach(function(k){S[k]=p[k]});
   S.room=S.trk=S.omap=null;
+  window.SJID=p.sj||null;
   /* layar chat / peta / lacak dibuka ulang agar datanya tersambung lagi */
   if(p.room)openRoom(p.room);
   if(p.trk)openTrk(p.trk);

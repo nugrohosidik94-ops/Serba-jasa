@@ -5,7 +5,7 @@
   var MULAI = Date.parse("2026-12-28T13:00:00+07:00"), LAMA = 600000, SAN = null, lepas = null;
   function batas(o) {
     if (!o || o.st !== "diterima" || !/^(belum|ditolak)$/.test(o.pay || "belum") || !(o.ta > MULAI)) return 0;
-    var m = o.pay === "ditolak" ? o.tl : o.ta;
+    var m = o.pay === "ditolak" ? (o.tl > (o.tb || 0) ? o.tl : 0) : o.ta;
     return m ? m + LAMA : 0;
   }
   function sisa(t) {
@@ -15,13 +15,13 @@
   function catatan(o, m) {
     var t = batas(o);
     if (t) return '<div class="nt">⏱ ' + (m === "c" ? "Bayar sebelum waktu habis: " : "Batas bayar pencari: ") +
-      '<b data-batas="' + t + '">' + sisa(t) + "</b>. Lewat batas, pesanan batal otomatis.</div>";
+      '<b data-bayar="' + t + '">' + sisa(t) + "</b>. Lewat batas, pesanan batal otomatis.</div>";
     if (o.st === "dibatalkan" && o.bb) return '<div class="nt">⛔ Dibatalkan otomatis: tidak dibayar dalam 10 menit.' +
       (m === "c" && SAN && SAN.n ? " Pelanggaran " + SAN.n + " (3 kali dalam 30 hari = tidak bisa memesan 24 jam)." : "") + "</div>";
     return "";
   }
   setInterval(function () {
-    document.querySelectorAll("[data-batas]").forEach(function (e) { e.textContent = sisa(+e.getAttribute("data-batas")); });
+    document.querySelectorAll("[data-bayar]").forEach(function (e) { e.textContent = sisa(+e.getAttribute("data-bayar")); });
   }, 1000);
 
   /* layar pembayaran dan detail pesanan */
@@ -33,7 +33,7 @@
   if (typeof oRapi === "function") { var _p = oRapi; oRapi = function (o) { return selip(_p.apply(this, arguments), catatan(o, "p")); }; }
 
   /* tombol bayar ditolak bila waktu sudah habis */
-  ["bayarOnline", "bayarSaldo", "kirimBukti"].forEach(function (nama) {
+  ["bayarOnline", "bayarSaldo", "kirimBukti", "lapTransfer"].forEach(function (nama) {
     var asal = window[nama];
     if (typeof asal !== "function") return;
     window[nama] = function (id) {
