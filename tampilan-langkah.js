@@ -151,5 +151,29 @@
     if(typeof setRole==="function"){var sr=setRole;setRole=function(x){SJID=null;sr(x);};}
     window.sjHalaman=halaman;
   }
+  /* --- keterangan pesanan masuk untuk penyedia: di Beranda dan tab Pesanan --- */
+  function kartuMasuk(){
+    if(S.role!=="p"||typeof OI==="undefined")return "";
+    var urut={menunggu:0,diterima:1,selesai:2};
+    var a=OI.filter(function(o){return o.st==="menunggu"||o.st==="diterima"||(o.st==="selesai"&&!o.cair&&!(o.kc>0)&&!(typeof konfOk==="function"&&konfOk(o)));})
+      .sort(function(x,y){return urut[x.st]-urut[y.st];});
+    var buka='<div class="ord sj-masuk" onclick="go(\'masuk\')"><div class="row"><span class="mute">Pesanan masuk'+(a.length>1?" ("+a.length+")":"")+'</span>';
+    if(!a.length)return buka+'<span class="tg">Lihat</span></div><div class="mute" style="margin-top:4px">Belum ada pesanan pelanggan yang berjalan.</div></div>';
+    var o=a[0];
+    var lb=o.st==="menunggu"?"Perlu dijawab":o.st==="selesai"?"Menunggu konfirmasi":o.pay==="lunas"?"Sudah dibayar, kerjakan":"Menunggu pembayaran";
+    return buka+'<span class="tg">'+lb+'</span></div><div style="font-weight:700;margin:4px 0 8px">'+esc(o.jn||"Pesanan")+(o.cn?" · "+esc(o.cn):"")+'</div>'+bar(o)+'</div>';
+  }
+  function sisip(h,tanda){
+    try{
+      var k=kartuMasuk(),i=h.indexOf(tanda);
+      if(!k)return h;
+      return i<0?k+h:h.slice(0,i)+k+h.slice(i);
+    }catch(e){console.error(e);return h;}
+  }
+  if(typeof homeView==="function"){var hv=homeView;homeView=function(){return sisip(hv.apply(this,arguments),'<div class="jam">');};}
+  if(typeof view==="function"){var vp=view;view=function(){
+    var h=vp.apply(this,arguments);
+    return typeof h==="string"&&S.role==="p"&&S.tab==="pesanan"&&h.indexOf("<h2>Pesanan saya</h2>")>-1?sisip(h,"<h2>Pesanan saya</h2>"):h;
+  };}
   if(typeof render==="function")render();
 })();
