@@ -10,6 +10,15 @@ function angka(){try{
  lapor:LA.filter(function(l){return l.st==="baru"}).length}}catch(e){return null}}
 function kirim(){var a=angka();if(a&&bingkai&&bingkai.contentWindow)bingkai.contentWindow.postMessage({sj:"angka",angka:a},location.origin)}
 function tampil(ya){bingkai.style.display=ya?"block":"none";tombol.style.display=ya?"none":"block";if(ya)kirim()}
+/* menu bawah dan tombol kembali ke Dashboard/Menu membuka halaman bergaya Kantor 3D */
+function halaman(h){tampil(true);bingkai.contentWindow.postMessage({sj:"halaman",h:h},location.origin)}
+document.addEventListener("click",function(e){
+ if(!sudah||!admin()||!e.target.closest)return;
+ var h=null,b=e.target.closest("#n button");
+ if(b)h=["dasbor","laporan","beranda","tindakan","akun"][[].indexOf.call(b.parentNode.querySelectorAll("button"),b)];
+ else{var k=e.target.closest("[onclick]"),o=k?k.getAttribute("onclick"):"";
+  if(/^go\(.dash.\)$/.test(o))h="dasbor";else if(/^go\(.menu.\)$/.test(o))h="beranda"}
+ if(!h)return;e.preventDefault();e.stopImmediatePropagation();halaman(h)},true);
 function pasang(){
  bingkai=document.createElement("iframe");bingkai.src="kantor-3d.html";bingkai.title="Kantor 3D Serba Jasa";
  /* z-index di bawah jendela verifikasi 2 langkah dan jendela admin lain */
