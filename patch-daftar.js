@@ -83,7 +83,7 @@
     if (!google) {
       if (!/^\S+@\S+\.\S+$/.test(v("#ae"))) s.push(["email", v("#ae") ? "Format email salah. Contoh: nama@gmail.com" : "Isi email."]);
       var p = el("#ap") ? el("#ap").value : "";
-      if (!sandiOk(p)) s.push(["sandi", "Minimal 8 karakter, berisi huruf dan angka."]);
+      if (!sandiOk(p)) s.push(["sandi", pesanSandi(p)]);
     }
     if (!FOT.ktp) s.push(["ktp", "Pilih foto KTP, tunggu sampai muncul tulisan siap."]);
     if (!FOT.selfie) s.push(["selfie", "Ambil foto selfie, tunggu sampai muncul tulisan siap."]);
@@ -97,7 +97,7 @@
     if (/sesuai dengan KTP/i.test(m)) return [["nama", "Nama harus sama persis dengan di KTP."], ["ktp", "Atau foto ulang KTP asli: terang, jelas, bukan screenshot."]];
     if (/Email sudah terdaftar|email ini sudah/i.test(m)) return [["email", "Email sudah terdaftar. Pakai email lain atau pilih Masuk."]];
     if (/Format email/i.test(m)) return [["email", "Format email salah."]];
-    if (/Sandi (minimal|terlalu)|huruf kecil serta angka/i.test(m)) return [["sandi", m]];
+    if (/sandi (belum cukup kuat|minimal|terlalu)|huruf kecil serta angka/i.test(m)) return [["sandi", m]];
     if (/KTP|selfie|foto/i.test(m)) {
       var k = /selfie/i.test(m) ? "selfie" : "ktp";
       return [[k, m + " Pilih ulang fotonya."]];
