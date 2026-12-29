@@ -4,6 +4,7 @@
   "use strict";
   if (window.SJ_ADMIN) return;
   var el = function (s) { return document.querySelector(s); };
+  var aktifTanda = {};
   var KOLOM = {
     nama: ["#an,#gn", "Nama"], hp: ["#ah,#gh", "Nomor HP"], email: ["#ae", "Email"], sandi: ["#ap", "Kata sandi"],
     ktp: ["input[onchange=\"foto('ktp',this)\"]", "Foto KTP"], selfie: ["input[onchange=\"foto('selfie',this)\"]", "Foto selfie"],
@@ -13,6 +14,7 @@
   function bersih(input) {
     var id = input.getAttribute("data-sj-salah");
     if (!id) return;
+    delete aktifTanda[id.slice(6)];
     input.removeAttribute("data-sj-salah");
     input.removeAttribute("aria-invalid");
     input.style.outline = "";
@@ -31,6 +33,7 @@
     input.style.outline = "2px solid #ef4444";
     input.setAttribute("aria-invalid", "true");
     input.setAttribute("data-sj-salah", p.id);
+    aktifTanda[k] = pesan;
     return input;
   }
   function tunjukkan(daftarSalah) {
@@ -43,6 +46,31 @@
     pertama.scrollIntoView({ block: "center", behavior: "smooth" });
     toast("Gagal, perbaiki: " + nama.join(", "));
   }
+  /* kegagalan yang tidak bisa dipastikan kotaknya: tampilkan tetap di atas tombol Daftar */
+  function umum(pesan) {
+    var t = el("button[onclick='daftar()'],button[onclick='lengkapiAkun()']");
+    var lama = document.getElementById("sjerr_umum");
+    if (lama) lama.remove();
+    if (!t) return;
+    var p = document.createElement("div");
+    p.id = "sjerr_umum";
+    p.setAttribute("role", "alert");
+    p.textContent = "⚠️ Pendaftaran gagal: " + pesan.replace(/^Gagal:?\s*/i, "") + ". Periksa koneksi dan isian, lalu tekan tombol di bawah lagi.";
+    p.style.cssText = "border:2px solid #ef4444;border-radius:12px;padding:10px;margin:8px 0;color:#ef4444;font-size:13px;font-weight:700";
+    t.parentNode.insertBefore(p, t);
+    p.scrollIntoView({ block: "center" });
+  }
+  var jadwal = 0;
+  new MutationObserver(function () {
+    if (jadwal) return;
+    jadwal = setTimeout(function () {
+      jadwal = 0;
+      Object.keys(aktifTanda).forEach(function (k) {
+        if (!document.getElementById("sjerr_" + k)) tandai(k, aktifTanda[k]);
+      });
+    }, 50);
+  }).observe(document.body, { childList: true, subtree: true });
+
   ["input", "change"].forEach(function (ev) {
     document.addEventListener(ev, function (e) { if (e.target && e.target.getAttribute) bersih(e.target); }, true);
   });
@@ -70,25 +98,37 @@
     if (/Email sudah terdaftar|email ini sudah/i.test(m)) return [["email", "Email sudah terdaftar. Pakai email lain atau pilih Masuk."]];
     if (/Format email/i.test(m)) return [["email", "Format email salah."]];
     if (/Sandi (minimal|terlalu)|huruf kecil serta angka/i.test(m)) return [["sandi", m]];
+    if (/KTP|selfie|foto/i.test(m)) {
+      var k = /selfie/i.test(m) ? "selfie" : "ktp";
+      return [[k, m + " Pilih ulang fotonya."]];
+    }
     return null;
   }
+  var BUKAN_GAGAL = /\.\.\.$|…$|siap$|berhasil|terkirim|dikirim|selamat/i;
   function bungkus(nama, google) {
     var asal = window[nama];
     if (typeof asal !== "function") return;
     var baru = async function () {
       if (!el(google ? "#gn" : "#an")) return asal.apply(this, arguments);
       Object.keys(KOLOM).forEach(function (k) { var i = el(KOLOM[k][0]); if (i) bersih(i); });
+      aktifTanda = {};
+      var lamaUmum = document.getElementById("sjerr_umum");
+      if (lamaUmum) lamaUmum.remove();
       var salah = periksa(google);
       if (salah.length) { tunjukkan(salah); return; }
-      var toastAsli = window.toast, temuan = null;
-      window.toast = function (m) { temuan = dariPesan(String(m)) || temuan; return toastAsli.apply(this, arguments); };
+      var toastAsli = window.toast, temuan = null, lain = null;
+      window.toast = function (m) {
+        var t = String(m), x = dariPesan(t);
+        if (x) temuan = x; else if (!BUKAN_GAGAL.test(t)) lain = t;
+        return toastAsli.apply(this, arguments);
+      };
       try { return await asal.apply(this, arguments); }
       finally {
         window.toast = toastAsli;
         if (temuan) {
           var i = temuan.map(function (x) { return tandai(x[0], x[1]); })[0];
           if (i) i.scrollIntoView({ block: "center" });
-        }
+        } else if (lain) umum(lain);
       }
     };
     /* sudah punya animasi tombol: jangan dianimasikan dua kali (tombol bisa macet berputar) */
