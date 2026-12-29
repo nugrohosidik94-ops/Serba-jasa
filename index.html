@@ -164,7 +164,7 @@ try{firebase.appCheck().activate(new firebase.appCheck.ReCaptchaEnterpriseProvid
 let U=null,UD=null,READY=false,AM="masuk",FOT={ktp:"",selfie:""},unsub=null,LOADED=0,PK=[],PP=[],SEL=null;
 NAV.a.push(["profil","👤","Profil"]);
 const _view=view,_render=render;
-const ERR={"auth/email-already-in-use":"Email sudah terdaftar","auth/invalid-credential":"Email atau sandi salah","auth/wrong-password":"Email atau sandi salah","auth/user-not-found":"Email atau sandi salah","auth/weak-password":"Sandi minimal 6 karakter","auth/invalid-email":"Format email salah","auth/network-request-failed":"Tidak ada koneksi internet","permission-denied":"⛔ Pesan ditolak, tidak boleh dikirim lewat chat."};
+const ERR={"auth/email-already-in-use":"Email sudah terdaftar","auth/invalid-credential":"Gagal masuk: email atau sandi tidak cocok. Periksa huruf besar/kecil, atau tekan Lupa kata sandi.","auth/wrong-password":"Sandi salah. Periksa huruf besar/kecil, atau tekan Lupa kata sandi.","auth/too-many-requests":"Terlalu banyak percobaan. Tunggu beberapa menit lalu coba lagi.","auth/user-not-found":"Email atau sandi salah","auth/weak-password":"Kata sandi belum cukup kuat. Perkuat dengan kombinasi huruf dan angka, minimal 8 karakter.","auth/invalid-email":"Format email salah","auth/network-request-failed":"Tidak ada koneksi internet","permission-denied":"⛔ Pesan ditolak, tidak boleh dikirim lewat chat."};
 const err=e=>ERR[e.code]||e.code||e.message;
 const IMG=/^data:image\/jpeg;base64,[A-Za-z0-9+\/=]+$/;
 function kecil(file){return new Promise((ok,no)=>{const r=new FileReader();r.onload=()=>{const i=new Image();i.onload=()=>{const s=Math.min(1,800/Math.max(i.width,i.height)),c=document.createElement("canvas");c.width=i.width*s;c.height=i.height*s;c.getContext("2d").drawImage(i,0,0,c.width,c.height);ok(c.toDataURL("image/jpeg",.6))};i.onerror=no;i.src=r.result};r.onerror=no;r.readAsDataURL(file)})}
@@ -775,6 +775,7 @@ function kecilDari(d,max,q){return new Promise((ok,no)=>{const i=new Image();i.o
 function avatarDari(file){return new Promise((ok,no)=>{const r=new FileReader();r.onload=()=>{const i=new Image();i.onload=()=>{const m=Math.min(i.width,i.height),c=document.createElement("canvas");c.width=c.height=256;c.getContext("2d").drawImage(i,(i.width-m)/2,(i.height-m)/2,m,m,0,0,256,256);let q=.8,d=c.toDataURL("image/jpeg",q);while(d.length>55000&&q>.3){q-=.1;d=c.toDataURL("image/jpeg",q)}ok(d)};i.onerror=no;i.src=r.result};r.onerror=no;r.readAsDataURL(file)})}
 function av(uid,nama,sz){const p=PF[uid]||(PUB[uid]&&PUB[uid].pf),f=p&&p.foto&&IMG.test(p.foto)?p.foto:"";
 return f?`<img alt="" src="${f}" style="width:${sz}px;height:${sz}px;border-radius:50%;object-fit:cover;flex:none">`:`<div style="width:${sz}px;height:${sz}px;border-radius:50%;background:linear-gradient(135deg,#0e2a72,#1b52dd);color:#fff;display:grid;place-items:center;font-weight:800;font-size:${Math.round(sz*.42)}px;flex:none">${esc((nama||"?").trim().charAt(0).toUpperCase())}</div>`}
+const pesanSandi=()=>"Kata sandi belum cukup kuat. Perkuat dengan kombinasi huruf dan angka, minimal 8 karakter.";
 const sandiOk=p=>p.length>=8&&/[A-Za-z]/.test(p)&&/\d/.test(p);
 /* --- Keamanan: verifikasi email, lupa sandi, ubah sandi, OTP HP --- */
 async function kirimVerif(){try{await auth.currentUser.sendEmailVerification();toast("Tautan verifikasi dikirim ke email Anda")}catch(e){toast(e.code==="auth/too-many-requests"?"Terlalu sering, coba lagi nanti":err(e))}}
@@ -784,7 +785,7 @@ async function lupa(){const e=($("#ae")&&$("#ae").value.trim())||prompt("Masukka
 try{await auth.sendPasswordResetEmail(e)}catch(x){if(x.code==="auth/invalid-email"){toast("Format email salah");return}if(x.code==="auth/too-many-requests"){toast("Terlalu sering, coba lagi nanti");return}}
 toastL("Jika email terdaftar, tautan untuk mengatur ulang kata sandi sudah dikirim. Cek kotak masuk atau folder spam.")}
 function pwView(){return `<button class="back" onclick="S.pw=false;render()">‹ Kembali</button><h2>Ubah kata sandi</h2><input id="pw1" type="password" placeholder="Kata sandi saat ini" autocomplete="current-password"><input id="pw2" type="password" placeholder="Kata sandi baru (min. 8, huruf dan angka)" autocomplete="new-password"><input id="pw3" type="password" placeholder="Ulangi kata sandi baru" autocomplete="new-password"><button class="btn y" onclick="simpanSandi()">Simpan kata sandi</button>`}
-async function simpanSandi(){const a=$("#pw1").value,b=$("#pw2").value,c=$("#pw3").value;if(!a||b!==c){toast("Isi semua kolom dan pastikan sandi baru sama");return}if(!sandiOk(b)){toast("Sandi baru minimal 8 karakter, memuat huruf dan angka");return}
+async function simpanSandi(){const a=$("#pw1").value,b=$("#pw2").value,c=$("#pw3").value;if(!a||b!==c){toast("Isi semua kolom dan pastikan sandi baru sama");return}if(!sandiOk(b)){toast("Kata sandi belum cukup kuat. Perkuat dengan kombinasi huruf dan angka, minimal 8 karakter.");return}
 try{const u=auth.currentUser;await u.reauthenticateWithCredential(firebase.auth.EmailAuthProvider.credential(u.email,a));await u.updatePassword(b);S.pw=false;toast("Kata sandi berhasil diubah");render()}catch(e){toast(e.code==="auth/wrong-password"||e.code==="auth/invalid-credential"?"Kata sandi saat ini salah":err(e))}}
 async function verifHP(){if(U&&U.phoneNumber){toast("Nomor HP sudah terverifikasi");return}
 if(!OTP_AKTIF){toastL("Verifikasi OTP nomor HP akan aktif setelah layanan SMS disiapkan. Saat ini identitas Anda diverifikasi lewat KTP dan selfie.");return}
@@ -792,7 +793,7 @@ let n=(UD.hp||"").replace(/\D/g,"");if(n.startsWith("0"))n="62"+n.slice(1);const
 try{if(window.rcv){try{window.rcv.clear()}catch(e){}}window.rcv=new firebase.auth.RecaptchaVerifier("rcv",{size:"invisible"});const cf=await auth.currentUser.linkWithPhoneNumber(tel,window.rcv),k=prompt("Masukkan kode OTP yang dikirim ke "+tel);if(!k)return;await cf.confirm(k);await auth.currentUser.getIdToken(true);toast("Nomor HP terverifikasi ✓");render()}
 catch(e){toast(e.code==="auth/credential-already-in-use"?"Nomor sudah dipakai akun lain":e.code==="auth/invalid-verification-code"?"Kode OTP salah":err(e))}}
 const _dft14=daftar,_au14=authView;
-daftar=async function(){const p=$("#ap")?$("#ap").value:"";if(!sandiOk(p)){toast("Sandi minimal 8 karakter dan memuat huruf serta angka");return}
+daftar=async function(){const p=$("#ap")?$("#ap").value:"";if(!sandiOk(p)){toast(pesanSandi(p));return}
 await _dft14();const u=auth.currentUser;if(u&&!u.emailVerified){try{await u.sendEmailVerification();toastL("📧 Tautan verifikasi dikirim ke email Anda. Cek kotak masuk atau folder spam.")}catch(e){}}};
 authView=function(){return _au14().replace('onclick="masuk()">Masuk</button>','onclick="masuk()">Masuk</button><div style="text-align:center;margin:12px 0 4px;font-size:14px"><a href="#" onclick="lupa();return false">Lupa kata sandi?</a> · <a href="mailto:serbajasaa@gmail.com?subject=Bantuan%20Akun%20SERBA%20JASA">Pemulihan akun</a></div>')};
 /* --- Profil: dasbor akun, edit profil, galeri --- */
@@ -1845,7 +1846,7 @@ b.innerHTML=i.type==="password"?_SVoff:_SVon;
 b.onclick=function(){const s=i.type==="password";i.type=s?"text":"password";b.innerHTML=s?_SVon:_SVoff;b.setAttribute("aria-label",s?"Sembunyikan sandi":"Tampilkan sandi")}})}
 new MutationObserver(fix).observe(document.body,{childList:true,subtree:true});fix()})();
 </script>
- <script>try{Object.assign(ERR,{"auth/password-does-not-meet-requirements":"Sandi minimal 8 karakter dan harus memuat huruf kecil serta angka."})}catch(e){}</script>
+ <script>try{Object.assign(ERR,{"auth/password-does-not-meet-requirements":"Kata sandi belum cukup kuat. Perkuat dengan kombinasi huruf dan angka, minimal 8 karakter."})}catch(e){}</script>
 <!-- ===== TEMA V2 bagian 6: ungu muda cerah, warna serasi dengan menu bawah, login ungu-putih ===== -->
 <style id="tema6">
 :root{--teal:#194bca;--acc:#1744b8;--tagbg:#ebf0fd;--line:#dde5fb;--ink:#181e2d}
@@ -2520,6 +2521,29 @@ if(typeof chatList==="function"){var _cl=chatList;chatList=function(){var a=CHc,
 <script src="patch-form-ringkas.js?v=2"></script>
 <script src="patch-lapor-bayar.js?v=1"></script>
 <script src="patch-batas-bayar.js?v=2"></script>
-<script src="patch-daftar.js?v=2"></script>
+<script src="patch-daftar.js?v=4"></script>
  <link rel="stylesheet" href="tampilan-pesanan.css?v=1">
+<script>
+/* Saringan foto: tolak foto kosong, bukan KTP, atau bukan selfie */
+(function(){
+const asal=window.foto,urut={},CDN="https://cdn.jsdelivr.net/npm/";
+const muatJs=src=>new Promise((ok,no)=>{const s=document.createElement("script");s.src=src;s.onload=ok;s.onerror=()=>{s.remove();no()};document.head.appendChild(s)});
+async function kanvas(f){const u=URL.createObjectURL(f);try{const i=new Image();i.src=u;await i.decode();const s=Math.min(1,1500/Math.max(i.width,i.height)),c=document.createElement("canvas");c.width=i.width*s;c.height=i.height*s;c.getContext("2d").drawImage(i,0,0,c.width,c.height);return c}finally{URL.revokeObjectURL(u)}}
+function polos(c){const d=c.getContext("2d").getImageData(0,0,c.width,c.height).data;let n=0,t=0,q=0;for(let i=0;i<d.length;i+=40){const g=(d[i]+d[i+1]+d[i+2])/3;n++;t+=g;q+=g*g}return Math.sqrt(Math.max(0,q/n-(t/n)**2))<12}
+async function ktp(c){await muatOcr();const t=(await Tesseract.recognize(c,"eng")).data.text.toUpperCase();
+const n=["PROVINSI","NIK","NAMA","LAHIR","KELAMIN","ALAMAT","AGAMA","PERKAWINAN","PEKERJAAN","KEWARGANEGARAAN","BERLAKU"].filter(k=>t.includes(k)).length;
+return n>=3?"":"Ditolak: bukan KTP atau tulisannya tidak terbaca. Foto KTP asli dari depan, terang, tidak buram."}
+let model;
+async function selfie(c){if(!model){if(!window.tf)await muatJs(CDN+"@tensorflow/tfjs@4.22.0/dist/tf.min.js");if(!window.blazeface)await muatJs(CDN+"@tensorflow-models/blazeface@0.1.0/dist/blazeface.min.js");model=await blazeface.load()}
+const w=(await model.estimateFaces(c,false)).filter(x=>(x.bottomRight[0]-x.topLeft[0])/c.width>.22);
+return w.length===1?"":"Ditolak: bukan foto selfie. Ambil foto satu orang, wajah dekat dan jelas."}
+window.foto=async function(k,el){const f=el.files[0];if(!f)return;const no=urut[k]=(urut[k]||0)+1;
+FOT[k]="";if(k==="ktp"){OCRS={st:"",txt:""};OCRP=null}
+toast("Memeriksa foto "+k+", tunggu...");let pesan;
+try{const c=await kanvas(f);pesan=polos(c)?"Ditolak: foto kosong atau polos.":await(k==="ktp"?ktp:selfie)(c)}catch(e){pesan="Foto gagal diperiksa. Cek internet lalu pilih ulang."}
+if(no!==urut[k])return;
+if(pesan){el.value="";toast(pesan);alert(pesan);return}
+return asal(k,el)};
+})();
+</script>
 </body></html>
