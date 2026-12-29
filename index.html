@@ -1809,7 +1809,10 @@ o.onclick=function(e){if(e.target===o)o.remove()};document.body.appendChild(o);
 document.getElementById("hbCs").onclick=function(){o.remove();CSX.open();CSX.t=pesan||"";const el=document.getElementById("cm");if(el)el.value=CSX.t}}
 function namaCocok(akun,t){const a=_nn(akun).split(" ").filter(Boolean);if(!a.length)return{ok:true,baca:""};
 const nl=namaKtp(t);
-if(nl)return{ok:namaMirip(akun,nl),baca:nl};
+if(nl&&namaMirip(akun,nl))return{ok:true,baca:nl};
+/* OCR kadang memisahkan label "Nama" dari isinya: terima bila nama lengkap (min. 2 kata) terbaca berurutan dalam satu baris */
+if(a.length>1&&String(t||"").split(/\n/).some(function(baris){const w=_nn(baris).split(" ");return w.some(function(_,i){return a.every(function(x,j){return !!w[i+j]&&_kt2(x,w[i+j])})})}))return{ok:true,baca:a.join(" ")};
+if(nl)return{ok:false,baca:nl};
 const all=_nn(t).split(" ");return{ok:a.every(function(x){return all.some(function(y){return _kt2(x,y)})}),baca:""}}
 const _foto0=window.foto;
 window.foto=async function(k,el){
@@ -2517,5 +2520,6 @@ if(typeof chatList==="function"){var _cl=chatList;chatList=function(){var a=CHc,
 <script src="patch-form-ringkas.js?v=2"></script>
 <script src="patch-lapor-bayar.js?v=1"></script>
 <script src="patch-batas-bayar.js?v=2"></script>
+<script src="patch-daftar.js?v=1"></script>
  <link rel="stylesheet" href="tampilan-pesanan.css?v=1">
 </body></html>
