@@ -88,6 +88,7 @@
   }
   T(function () { firebase.auth().onAuthStateChanged(function (u) { if (!u) { unsub.forEach(function (f) { T(f); }); unsub = []; GCA = []; mulaiOk = false; } }); });
 
+  window.sjKlaim = function () { return jumlahBaru(); }; /* dipakai lencana menu Kantor */
   function jumlahBaru() { return GCA.filter(function (c) { return c.st === "diajukan"; }).length; }
 
   function klaimKartu(c, pm) {

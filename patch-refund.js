@@ -119,6 +119,8 @@
       '<h3>Menunggu respons penyedia &gt; 48 jam (' + c.length + ')</h3>' + (c.map(oAdm).join("") || kosong);
   }
 
+  window.sjRefund = function () { return minta().length + macet().length; }; /* dipakai lencana menu Kantor */
+
   /* ---- sambungan ke tampilan admin ---- */
   var _av = admView;
   admView = function () {

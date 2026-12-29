@@ -5,11 +5,16 @@ if(!window.SJ_ADMIN)return;
 var bingkai,sudah=false,kdLama=0;
 var JUDUL={dash:"Statistik dashboard",pengguna:"Kelola pengguna",penyedia:"Verifikasi & penyedia",apesanan:"Pesanan & Lacak",ajasa:"Kelola jasa",chatmon:"Pantau chat",refund:"Refund & pesanan macet",trx:"Pembayaran & komisi",lapkeu:"Laporan keuangan",inbox:"Customer Service",laporan:"Pengaduan",ulasan:"Ulasan & rating",tindakan:"Pusat tindakan",giveaway:"Give away",notif:"Notifikasi",aktivitas:"Aktivitas terbaru",setelan:"Pengaturan aplikasi",profil:"Akun",pp:"Profil penyedia"};
 function admin(){try{return !!(U&&UD&&UD.role==="admin")}catch(e){return false}}
-function angka(){try{
- return{verif:UAL.filter(function(u){return u.ktp==="menunggu"}).length+UAL.filter(function(u){return u.penyedia==="menunggu"}).length,
- bayar:OA.filter(function(o){return pay(o)==="diperiksa"}).length,
- dana:OA.filter(siapDiteruskan).length,
- lapor:LA.filter(function(l){return l.st==="baru"}).length}}catch(e){return null}}
+function angka(){
+ function n(f){try{return f()||0}catch(e){return 0}} /* tiap angka dihitung sendiri: satu gagal tidak menghapus yang lain */
+ function tunggu(a){return a.filter(function(x){return x.st==="menunggu"}).length}
+ return{verif:n(function(){return UAL.filter(function(u){return u.ktp==="menunggu"}).length+UAL.filter(function(u){return u.penyedia==="menunggu"}).length}),
+ bayar:n(function(){return OA.filter(function(o){return pay(o)==="diperiksa"}).length})+n(function(){return tunggu(ISI)})+n(function(){return tunggu(TP)}),
+ dana:n(function(){return OA.filter(siapDiteruskan).length}),
+ lapor:n(function(){return LA.filter(function(l){return l.st==="baru"}).length}),
+ refund:n(function(){return window.sjRefund()}),
+ cs:n(function(){return window.sjCs()}),
+ hadiah:n(function(){return window.sjKlaim()})}}
 function pesan(d){if(bingkai&&bingkai.contentWindow)bingkai.contentWindow.postMessage(d,location.origin)}
 function kirim(){var a=angka();if(a)pesan({sj:"angka",angka:a})}
 function tampil(ya){bingkai.style.display=ya?"block":"none";if(ya)kirim()}

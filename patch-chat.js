@@ -14,6 +14,7 @@ var fresh=function(t,ms){return !!t&&Date.now()-t<(ms||60000)};
 var CAN=[["Mohon tunggu","Terima kasih sudah menghubungi SERBA JASA. Kami cek dulu ya, mohon tunggu sebentar."],["Minta detail","Boleh dijelaskan lebih detail kendalanya, dan sebutkan ID pesanan jika ada?"],["Selesai","Kendala Anda sudah kami tangani. Jika masih ada yang perlu dibantu, silakan balas pesan ini."]];
 var unA=function(t){return t.lu===t.uid&&t.at>(t.ra||0)};
 var unU=function(){return !!(CSD&&CSD.lu&&U&&CSD.lu!==U.uid&&CSD.at>(CSD.ru||0))};
+window.sjCs=function(){return csUnreadAdm()}; /* dipakai lencana menu Kantor */
 var csUnreadAdm=function(){return CSL.filter(function(t){return t.st!=="tutup"&&unA(t)}).length};
 
 /* ---------- Listener realtime (diatur otomatis dari state) ---------- */
