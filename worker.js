@@ -1469,6 +1469,78 @@ async function kycLihat(env, req) {
   throw new HttpErr(404, "Foto tidak ditemukan.");
 }
 
+/* ===== REFUND OTOMATIS KE SALDO ===== */
+const RF_BANTAH = 24 * 3600000, RF_TUNGGU = 3 * 864e5;
+const bolehAuto = (o) => o.st === "diterima" && o.pay === "lunas" && !["saldo", "dicairkan"].includes(o.cair) && !(o.kc > 0) &&
+  (o.via === "gateway" || o.pw === true) && !String(o.catatan || "").startsWith("Pesanan: ") && !idAntar(o);
+async function adaLaporan(env, oid) {
+  const ids = [String(oid), Number(oid)].filter((x) => x === String(oid) || Number.isFinite(x));
+  return (await query(env, "laporan", [["oid", "IN", ids]])).some((d) => d.data.st !== "selesai");
+}
+/* true = saldo pencari bertambah; false = perlu keputusan admin */
+async function keSaldo(env, oid) {
+  if (await adaLaporan(env, oid)) return false;
+  let ok = false;
+  await runTx(env, async (t) => {
+    ok = false;
+    const pp = "pesanan/" + oid, p = await t.get(pp), m = await t.get("refundminta/" + oid);
+    const o = p && p.data;
+    if (!o || !bolehAuto(o) || (m && m.data.st === "bantah")) return;
+    const rf = "dompet/" + o.cus, d = await t.get(rf), jml = o.h - (o.pot || 0), now = Date.now(), mid = "f_" + oid;
+    if (!Number.isInteger(jml) || jml < 1) return;
+    t.update(pp, {st: "dibatalkan", pay: "refund", trf: now, rfAuto: true}, ["lp"]);
+    t.set("mutasi/" + mid, {uid: o.cus, j: "balik", d: jml, k: ("Refund: " + o.jn).slice(0, 100), ref: String(oid), at: now});
+    if (d) t.update(rf, {s: d.data.s + jml, lm: mid, at: now});
+    else t.set(rf, {s: jml, lm: mid, at: now});
+    if (m) t.update("refundminta/" + oid, {st: "selesai"});
+    ok = true;
+  });
+  return ok;
+}
+async function rfKonteks(env, req) {
+  const uid = await authUid(env, req);
+  const b = await req.json().catch(() => ({}));
+  const oid = String(b.oid || "");
+  if (!/^[A-Za-z0-9_-]{1,60}$/.test(oid)) throw new HttpErr(400, "ID pesanan tidak valid.");
+  const p = await getDoc(env, "pesanan/" + oid);
+  if (!p) throw new HttpErr(404, "Pesanan tidak ditemukan.");
+  const o = p.data;
+  if (o.cus !== uid && o.pen !== uid) throw new HttpErr(403, "Bukan pesanan Anda.");
+  if (o.st !== "diterima" || o.pay !== "lunas") throw new HttpErr(409, "Hanya pesanan lunas yang belum selesai.");
+  return {uid, oid, o};
+}
+async function refundMinta(env, req) {
+  const {uid, oid, o} = await rfKonteks(env, req);
+  if (o.pen === uid) {
+    if (await keSaldo(env, oid)) return {ok: true, langsung: true};
+  } else if (!(o.ta && Date.now() > o.ta + RF_TUNGGU)) {
+    throw new HttpErr(409, "Refund bisa diminta 3 hari setelah pesanan diterima.");
+  }
+  const lama = await getDoc(env, "refundminta/" + oid);
+  if (!lama) await setDoc(env, "refundminta/" + oid, {st: o.pen !== uid && bolehAuto(o) ? "tunggu" : "admin", at: Date.now()});
+  await updateDoc(env, "pesanan/" + oid, {rf: "diminta"});
+  return {ok: true, otomatis: o.pen !== uid && bolehAuto(o)};
+}
+async function refundBantah(env, req) {
+  const {uid, oid, o} = await rfKonteks(env, req);
+  if (o.pen !== uid) throw new HttpErr(403, "Khusus penyedia.");
+  const m = await getDoc(env, "refundminta/" + oid);
+  if (!m || m.data.st !== "tunggu") throw new HttpErr(409, "Tidak ada permintaan yang bisa dibantah.");
+  await updateDoc(env, "refundminta/" + oid, {st: "bantah"});
+  await updateDoc(env, "pesanan/" + oid, {rfBantah: true});
+  return {ok: true};
+}
+async function refundOtomatis(env) {
+  for (const m of await query(env, "refundminta", [["st", "EQUAL", "tunggu"]])) {
+    if (Date.now() < m.data.at + RF_BANTAH) continue;
+    try {
+      if (!(await keSaldo(env, m.id))) await updateDoc(env, "refundminta/" + m.id, {st: "admin"});
+    } catch (e) {
+      console.error("refundOtomatis", m.id, e);
+    }
+  }
+}
+
 export default {
   async fetch(req, env) {
     const url = new URL(req.url), cors = corsHeaders(env, req);
@@ -1480,6 +1552,8 @@ export default {
       if (req.method === "POST" && url.pathname === "/antar/sendiri") return reply(await antarSendiri(env, req), 200, cors);
       if (req.method === "POST" && url.pathname === "/antar/kode") return reply(await antarKode(env, req), 200, cors);
       if (req.method === "POST" && url.pathname === "/antar/serah") return reply(await antarSerah(env, req), 200, cors);
+      if (req.method === "POST" && url.pathname === "/refund/minta") return reply(await refundMinta(env, req), 200, cors);
+      if (req.method === "POST" && url.pathname === "/refund/bantah") return reply(await refundBantah(env, req), 200, cors);
       if (req.method === "POST" && url.pathname === "/refund") return reply(await refund(env, req), 200, cors);
       if (req.method === "POST" && url.pathname === "/pin/status") return reply(await pinStatus(env, req), 200, cors);
       if (req.method === "POST" && url.pathname === "/pin/atur") return reply(await pinAtur(env, req), 200, cors);
@@ -1509,7 +1583,7 @@ export default {
   async scheduled(event, env, ctx) {
     ctx.waitUntil(event.cron === "0 20 * * *"
       ? bersihkanAkunHapus(env).catch((e) => console.error("bersihkanAkunHapus", e)).then(() => sapuHarian(env)).catch((e) => console.error("sapuHarian", e)).then(() => bersihkanChat(env)).catch((e) => console.error("bersihkanChat", e))
-      : lepasOtomatis(env).catch((e) => console.error("lepasOtomatis", e)).then(() => migrasiKyc(env)).catch((e) => console.error("migrasiKyc", e)));
+      : refundOtomatis(env).catch((e) => console.error("refundOtomatis", e)).then(() => lepasOtomatis(env)).catch((e) => console.error("lepasOtomatis", e)).then(() => migrasiKyc(env)).catch((e) => console.error("migrasiKyc", e)));
   },
 };
 // SELESAI pay v2
