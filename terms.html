@@ -2,7 +2,7 @@
 <html lang="id"><head><meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>Syarat Layanan - SERBA JASA</title>
-<meta name="theme-color" content="#0B47C2">
+<meta name="theme-color" content="#14213d">
 <style>
 :root{--bg:#f4f7f8;--card:#fff;--ink:#14272e;--mute:#5d737b;--teal:#4b1a8a;--line:#dde6e9;color-scheme:light}
 @media (prefers-color-scheme:dark){:root{--bg:#0d1a1f;--card:#14272e;--ink:#eaf2f4;--mute:#9bb2ba;--line:#244049;color-scheme:dark}}
@@ -19,8 +19,15 @@ table{border-collapse:collapse;width:100%;min-width:480px;background:var(--card)
 th,td{border:1px solid var(--line);padding:8px 10px;font-size:14px;text-align:left;vertical-align:top}
 th{background:rgba(11,71,194,.12)}
 footer{text-align:center;padding:16px;font-size:13px;color:var(--mute)}
-header{background:#0B47C2}</style></head><body>
-<header><b>SERBA JASA</b></header><main>
+header{background:#0B47C2;position:sticky;top:0;z-index:10}
+/* bilah judul seragam dengan portal: navy, garis emas, logo bulat */
+header{position:sticky;top:0;z-index:10;display:flex;align-items:center;gap:12px;padding:calc(18px + env(safe-area-inset-top,0px)) 16px 18px;background:linear-gradient(135deg,#14213d,#28406f);color:#fff;border-bottom:3px solid #c9a227;border-radius:0 0 24px 24px}
+header img{width:54px;height:54px;border-radius:50%;background:#fff;object-fit:contain;flex:none}
+header b{display:block;font-family:Georgia,'Noto Serif',serif;font-size:21px;line-height:1.2}
+header small{display:block;font-size:12px;opacity:.85}
+@media (prefers-color-scheme:light){:root{--bg:#f7f2e7;--card:#fffdf8;--ink:#14213d;--mute:#6b6f80;--line:#e8dfc9}}
+</style></head><body>
+<header><img src="logo.png" alt=""><div><b>SERBA JASA</b><small>Syarat Layanan</small></div></header><main>
 <h1>Syarat Layanan</h1><p class="mute">Terakhir diperbarui: 25 Desember 2026</p>
 <p>Dengan memakai aplikasi SERBA JASA, Anda menyetujui syarat berikut.</p>
 <h2>1. Peran SERBA JASA</h2>
