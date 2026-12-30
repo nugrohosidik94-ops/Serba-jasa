@@ -1,5 +1,8 @@
 /* Kantor 3D sebagai beranda portal admin. Pasang di admin.html setelah patch lain. Butuh kantor-3d.html di folder yang sama.
    Riwayat Kembali: S.kt (1 = Kantor tampil) dan S.kd (kedalaman halaman Kantor) ikut dicatat oleh riwayat di admin.html. */
+/* Layar penuh khusus portal admin (HP layar sentuh): aktif pada ketukan, bar Android tersembunyi. */
+window.sjPenuh=function(){try{var d=document,el=d.documentElement;if(d.fullscreenElement||!el.requestFullscreen||!matchMedia("(pointer: coarse)").matches)return;var p=el.requestFullscreen({navigationUI:"hide"});if(p&&p.catch)p.catch(function(){})}catch(e){}};
+document.addEventListener("pointerup",window.sjPenuh,true);
 (function(){"use strict";
 if(!window.SJ_ADMIN)return;
 var bingkai,sudah=false,kdLama=0;
