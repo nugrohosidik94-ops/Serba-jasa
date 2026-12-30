@@ -17,6 +17,6 @@ MIDTRANS_CLIENT_KEY = "Mid-client-u0VWLp1ozffr9ovz"                 # Client Key
 SITE_URL = "https://serba-jasa.web.app/"
 ALLOW_ORIGINS = "https://nugrohosidik94-ops.github.io,https://serba-jasa.web.app,https://serba-jasa.firebaseapp.com"
 AUTO_RELEASE = "konfirmasi"              # "konfirmasi" = tunggu pelanggan konfirmasi atau 2 hari
-PAY_METHODS = "gopay"
+PAY_METHODS = "other_qris"
 
 # Secret (jangan ditulis di sini): MIDTRANS_SERVER_KEY, FIREBASE_SERVICE_ACCOUNT

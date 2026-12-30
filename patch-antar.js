@@ -112,7 +112,7 @@
       return '<div class="card" style="margin:10px 0 0"><div class="in"><div class="row"><span>Makanan</span><b>' + rp(m) + '</b></div>' +
         '<div class="row"><span>Ongkir ojek</span><b>' + rp(g) + '</b></div><div class="row"><span><b>Total, bayar sekali</b></span><b>' + rp(m + g) + '</b></div>' +
         (window.GWDOWN ? '<div class="mute" style="margin-top:8px">⚠️ Pembayaran online sedang belum aktif. Coba lagi nanti.</div>'
-          : '<button class="btn y" style="width:100%;margin-top:10px" onclick="bayarOnline(\'' + o.id + '\')">💳 Bayar online (QRIS, VA, e-wallet)</button>') +
+          : '<button class="btn y" style="width:100%;margin-top:10px" onclick="bayarOnline(\'' + o.id + '\')">💳 Bayar online (QRIS)</button>') +
         '<div class="mute" style="margin-top:6px">Setelah lunas, toko memasak dan mencarikan ojek.</div></div></div>';
     };
   }
