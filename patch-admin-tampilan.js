@@ -20,6 +20,15 @@ function gaya(){
  "html body nav#n button.on{background:"+t[5]+"!important;color:#fff!important;border-radius:16px!important}"+
  "html body nav#n button.on *{color:#fff!important}"+
  "html body nav#n button.on:nth-child(3){background:transparent!important;color:"+t[5]+"!important}html body nav#n button.on:nth-child(3) span+*,html body nav#n button.on:nth-child(3)>*:not(:first-child){color:var(--ink)!important}";
+ /* halaman Pengaturan/Akun dan bilah atas ikut tema */
+ st.textContent+=
+ "html body .pg-bar{background:linear-gradient(135deg,"+t[5]+","+t[7]+")!important;color:"+t[8]+"!important;border-bottom:3px solid "+t[6]+";box-shadow:none!important}html body .pg-bar button{color:"+t[8]+"!important}"+
+ "html body.adm::before,html body.pgx.adm::before{background:"+t[5]+"!important}"+
+ "body.adm .pg-ic{background:"+t[5]+"!important;color:#f0d37a!important;box-shadow:inset 0 0 0 2px #d8b75a}"+
+ "body.adm .pg-h,body.adm .pg-cam,body.adm .back,body.adm main a:not(.btn){color:var(--ink)!important}"+
+ "body.adm .pg-btn,body.adm .pg-pill:not(.ok):not(.wr):not(.no){background:"+t[5]+"!important;color:#fff!important}"+
+ "body.adm .pg-sw.on{background:"+t[5]+"!important}body.adm .pg-opt button.on{border-color:"+t[6]+"!important;color:var(--ink)!important;background:var(--card)!important}";
+ var mc=document.querySelector('meta[name="theme-color"]');if(mc)mc.setAttribute("content",t[5]);
  if(st!==document.head.lastElementChild)document.head.appendChild(st)}
 gaya();setInterval(gaya,1500);
 })();

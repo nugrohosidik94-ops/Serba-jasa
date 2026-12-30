@@ -57,7 +57,7 @@ function pasang(){
  S.kt=1;S.kd=0;kdLama=0;
  bingkai=document.createElement("iframe");bingkai.src="kantor-3d.html";bingkai.title="Kantor 3D Serba Jasa";
  /* z-index di bawah jendela verifikasi 2 langkah dan jendela admin lain */
- bingkai.style.cssText="position:fixed;inset:0;width:100%;height:100%;border:0;z-index:8000;background:#bfe3ff";
+ bingkai.style.cssText="position:fixed;inset:0;width:100%;height:100%;border:0;z-index:8000;background:#f7f2e7";
  bingkai.onload=kirim;
  document.body.appendChild(bingkai);
 }
@@ -182,7 +182,9 @@ function bukaBagian(k){S.stv="s:"+k;render();window.scrollTo(0,0)}
 var GRID='<svg viewBox="0 0 24 24" fill="currentColor"><rect x="4" y="4" width="7" height="7" rx="2"/><rect x="13" y="4" width="7" height="7" rx="2"/><rect x="4" y="13" width="7" height="7" rx="2"/><rect x="13" y="13" width="7" height="7" rx="2"/></svg>';
 
 var _r=window.render;
-window.render=function(){_r.apply(this,arguments);try{
+/* Kantor dipasang SEBELUM halaman admin pertama digambar, supaya dashboard lama tidak sempat tampil */
+function mulai(){if(!sudah&&admin()){sudah=true;try{pasang()}catch(e){sudah=false;console.error(e)}}}
+window.render=function(){mulai();_r.apply(this,arguments);try{
  var ya=sudah&&admin(),kantor=ya&&S.kt!==0,stat=ya&&!kantor&&S.tab==="dash"&&!S.trk&&!S.pw;
  document.body.classList.toggle("sj-k",ya);document.body.classList.toggle("sj-stat",stat);
  if(!ya)return;
@@ -201,6 +203,6 @@ var mm=document.getElementById("m");
 if(mm)new MutationObserver(function(){if(sudah&&admin()&&S.kt===0&&S.tab!=="dash")rapi(mm)}).observe(mm,{childList:true});
 
 setInterval(function(){
- if(admin()){if(!sudah){sudah=true;pasang();render()}else if(bingkai.style.display!=="none")kirim()}
+ if(admin()){if(!sudah)render();else if(bingkai.style.display!=="none")kirim()}
  else if(sudah){sudah=false;bingkai.remove();document.body.classList.remove("sj-k","sj-stat")}},1500);
 })();
