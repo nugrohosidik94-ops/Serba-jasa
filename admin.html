@@ -1607,10 +1607,12 @@ return bk()+'<h2>Laporan</h2><div class="hs" style="margin:8px 0">'+[[7,"7 hari"
 +'<h3>Transaksi terbaru</h3>'+(rec.map(function(o){var c=STC[o.st]||"#7a7a7a",s=(ST[o.st]||[o.st])[0];return '<div class="card" style="border-left:5px solid '+c+'"><div class="in"><div class="row"><b>'+esc(o.jn)+'</b><b class="price">'+rp(o.h)+'</b></div><div class="mute">'+esc(o.cn)+' → '+esc(o.pn)+'</div><div class="row" style="margin-top:4px"><span class="tag" style="background:'+c+';color:#fff">'+s+'</span><span class="mute">'+new Date(o.at).toLocaleString("id-ID")+'</span></div></div></div>'}).join("")||'<p class="mute">Belum ada transaksi pada periode ini.</p>')
 +extra()+'<h3>Unduh &amp; cetak</h3><div class="row" style="justify-content:flex-start;gap:8px;flex-wrap:wrap"><button class="btn s y" onclick="unduhCsv()">⬇ CSV transaksi</button><button class="btn s o" onclick="unduhSaldo()">⬇ CSV saldo platform</button><button class="btn s o" onclick="SJ.csvUser()">⬇ CSV pengguna</button><button class="btn s o" onclick="SJ.csvJasa()">⬇ CSV jasa</button><button class="btn s o" onclick="window.print()">🖨 Cetak / simpan PDF</button></div>'};
 /* ---------- Ulasan & Rating ---------- */
-var ULX=null,ULXL=false;
-var loadUlx=function(){if(ULXL)return;ULXL=true;db.collection("ulasan").orderBy("at","desc").limit(100).get().then(function(s){ULX=s.docs.map(function(d){return d.data()});ULXL=false;render()}).catch(function(e){ULX=[];ULXL=false;toast(err(e));render()})};
+var ULX=null,ULXL=false,ULXS=false;
+/* dimuat sekali tiap membuka halaman Ulasan (ULXS), supaya tidak membaca Firestore berulang-ulang */
+var loadUlx=function(){if(ULXL||ULXS)return;ULXL=true;db.collection("ulasan").orderBy("at","desc").limit(100).get().then(function(s){ULX=s.docs.map(function(d){return d.data()});ULXL=false;ULXS=true;render()}).catch(function(e){ULX=[];ULXL=false;ULXS=true;toast(err(e));render()})};
 SJ.rf=function(n){keep(function(){S.rf=n})};
-var _hu=hapusUlasan;hapusUlasan=function(oid){ULX=null;return _hu(oid)};
+var _hu=hapusUlasan;hapusUlasan=function(oid){return _hu(oid).then(function(){ULXS=false;render()})};
+var _ru=render;render=function(){if(S.tab!=="ulasan")ULXS=false;return _ru.apply(this,arguments)};
 var ulasanView=function(){loadUlx();var a=ULX;if(a===null)return bk()+'<h2>Ulasan &amp; Rating</h2><p class="mute">Memuat ulasan...</p>';
 var rf=S.rf||0,tot=a.length,avg=tot?Math.round(sm(a,function(x){return x.r})/tot*10)/10:0,dist=[5,4,3,2,1].map(function(s){return[s,a.filter(function(x){return x.r===s}).length]}),mx=Math.max.apply(null,[1].concat(dist.map(function(x){return x[1]}))),list=a.filter(function(x){return!rf||x.r===rf}),
 rk=J.filter(function(j){return j.rn}).slice().sort(function(x,y){return y.r-x.r||y.rn-x.rn}).slice(0,8);
