@@ -132,7 +132,7 @@
         D.watch = navigator.geolocation.watchPosition(function (p) { D.pos = { la: p.coords.latitude, lo: p.coords.longitude }; tampil(); },
           function () {}, { enableHighAccuracy: true, maximumAge: 15000, timeout: 30000 });
       } catch (_) {}
-      D.unsub = db.collection("ojekreq").where("at", ">", Date.now() - TTL_REQ).onSnapshot(function (s) {
+      D.unsub = db.collection("ojekreq").where("st", "==", "cari").onSnapshot(function (s) {
         D.req = {}; s.docs.forEach(function (d) { D.req[d.id] = d.data(); }); tampil();
       }, function (e) { console.warn("ojekreq", e); });
     }
